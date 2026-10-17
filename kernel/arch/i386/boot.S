@@ -130,13 +130,32 @@ higher_half_start:
 # Create ISRs
 .macro isr_err_stub vector
 isr_stub_\vector:
-   call exception_handler
+   call isolate_keyboard
+   pushal
+   movl %esp, %eax
+   pushl $0x1
+   pushl %eax
+   pushl $\vector
+   call ikd_start
+   addl $8, %esp
+   popal
+   addl $4, %esp # Pop the error code from the stack
+   call restore_devices
    iret
 .endm
 
 .macro isr_no_err_stub vector
 isr_stub_\vector:
-   call exception_handler
+   call isolate_keyboard
+   pushal
+   movl %esp, %eax
+   pushl $0x0
+   pushl %eax
+   pushl $\vector
+   call ikd_start
+   addl $12, %esp
+   popal
+   call restore_devices
    iret
 .endm
 
@@ -174,14 +193,18 @@ isr_no_err_stub 29
 isr_err_stub    30
 isr_no_err_stub 31
 isr_stub_32:
+   pushal
    pushl $0x1
    call switch_thread
    add $0x4, %esp
+   popal
    iret
 isr_stub_33:
+   pushal
    call PS2_key_handler
    movb $0x20, %al
    outb %al, $0x20
+   popal
    iret
 
 .extern piti

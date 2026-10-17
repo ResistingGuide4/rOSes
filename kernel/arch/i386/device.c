@@ -191,3 +191,21 @@ void PS2_init() {
     config_byte |= 0x40 | ((PS2_device_one != 0xFFFF) ? 0x1 : 0x0) | ((PS2_device_two != 0xFFFF) ? 0x2 : 0x0); // Enable IRQ's and translation
     write_config(config_byte);
 }
+
+void isolate_keyboard() {
+    if (PS2_device_one < 0xFF && PS2_device_one != 0xFFFF) {
+        send_command(0xAD);
+    }
+    if (PS2_device_two < 0xFF && PS2_device_two != 0xFFFF) {
+        send_command(0xA7);
+    }
+}
+
+void restore_devices() {
+    if (PS2_port_one) {
+        send_command(0xAE);
+    }
+    if (PS2_port_two) {
+        send_command(0xA8);
+    }
+}

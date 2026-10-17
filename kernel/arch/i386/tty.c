@@ -7,8 +7,6 @@
 
 #include "vga.h"
 
-#define VGA_WIDTH ((size_t)80)
-#define VGA_HEIGHT ((size_t)25)
 static uint16_t* const VGA_MEMORY = (uint16_t*) 0xB8000;
 
 static size_t terminal_row;
@@ -21,12 +19,40 @@ static inline void outb(uint16_t port, uint8_t val) {
     __asm__ volatile ( "outb %b0, %w1" : : "a"(val), "Nd"(port) : "memory");
 }
 
+void terminal_move_cursor(size_t x, size_t y) {
+	const size_t index = y * VGA_WIDTH + x;
+	outb(0x3D4, 0x0F);
+    outb(0x3D5, (uint8_t)(index & 0xFF));
+
+	// Send high byte
+    outb(0x3D4, 0x0E);
+    outb(0x3D5, (uint8_t)((index >> 8) & 0xFF));
+}
+
+void terminal_save(terminal_t *terminal) {
+	memcpy(terminal->data, terminal_buffer, VGA_HEIGHT * VGA_WIDTH * sizeof(uint16_t));
+	memcpy(terminal->line_length, line_length, VGA_HEIGHT);
+	terminal->column = terminal_column;
+	terminal->row = terminal_row;
+	terminal->color = terminal_color;
+}
+
+void terminal_restore(terminal_t *terminal) {
+	memcpy(terminal_buffer, terminal->data, VGA_HEIGHT * VGA_WIDTH * sizeof(uint16_t));
+	memcpy(line_length, terminal->line_length, VGA_HEIGHT);
+	terminal_column = terminal->column;
+	terminal_row = terminal->row;
+	terminal_color = terminal->color;
+	terminal_move_cursor(terminal_column, terminal_row);
+}
+
 void terminal_initialize(void) {
 	terminal_row = 0;
 	terminal_column = 0;
 	terminal_color = vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
 	terminal_buffer = VGA_MEMORY;
 	for (size_t y = 0; y < VGA_HEIGHT; y++) {
+		line_length[y] = 0;
 		for (size_t x = 0; x < VGA_WIDTH; x++) {
 			const size_t index = y * VGA_WIDTH + x;
 			terminal_buffer[index] = vga_entry(' ', terminal_color);
@@ -41,16 +67,6 @@ void terminal_setcolor(uint8_t color) {
 void terminal_putentryat(unsigned char c, uint8_t color, size_t x, size_t y) {
 	const size_t index = y * VGA_WIDTH + x;
 	terminal_buffer[index] = vga_entry(c, color);
-}
-
-void terminal_move_cursor(size_t x, size_t y) {
-	const size_t index = y * VGA_WIDTH + x;
-	outb(0x3D4, 0x0F);
-    outb(0x3D5, (uint8_t)(index & 0xFF));
-
-	// Send high byte
-    outb(0x3D4, 0x0E);
-    outb(0x3D5, (uint8_t)((index >> 8) & 0xFF));
 }
 
 void terminal_backspace() {
@@ -71,6 +87,10 @@ void terminal_backspace() {
 
 void terminal_putchar(char c) {
 	if (terminal_buffer != (uint16_t *)0xB8000) {
+		return;
+	}
+	if (c == '\b') {
+		terminal_backspace();
 		return;
 	}
 	if (c == '\n' || c == '\r') {
@@ -117,10 +137,6 @@ void terminal_scrollup(void) {
 }
 
 void terminal_eval_unicode(uint8_t c) {
-	if (c == '\b') {
-		terminal_backspace();
-		return;
-	}
 	terminal_putchar(c);
 	terminal_move_cursor(terminal_column, terminal_row);
 }

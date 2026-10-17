@@ -64,7 +64,7 @@ static uint16_t keycode_stack[16];
 static uint16_t *keycode_stack_top = keycode_stack - 1;
 
 // Currently PS2 Only
-static uint16_t scan_to_key() {
+uint16_t scan_to_key() {
     uint8_t scan_code = inb(0x60);
     bool released = false; // Flag
     if ((scan_code & 0x80) == 0x80) {
@@ -122,6 +122,10 @@ void keyboard_update_leds() {
     }
 }
 
+uint8_t keycode_to_unicode(uint8_t keycode) {
+    return us_querty[keycode];
+}
+
 /*  The value sent by this function indicates as follows:
     Bits 0-7:               The keycode of the keypress
     Bits 8-15:              The unicode value of the keypress if it has one
@@ -132,15 +136,82 @@ void keyboard_update_leds() {
     Bits 27-31:             Reserved
 */
 
-uint32_t PS2_key_handler() {
+void PS2_key_handler() {
     uint16_t keycode = scan_to_key();
 
     if (keycode == 0xFF) {
-        return 0xFFFFFFFF;
+        return;
     }
 
     keycode_stack_top++;
     *keycode_stack_top = keycode;
+}
+
+uint8_t process_keycode(uint8_t keycode, bool released) {
+    uint8_t unicode = us_querty[keycode];
+    if ((toggle_keys & 0x4) && unicode >= 0x61) {
+        unicode = us_querty_shift[unicode - 0x28];
+    }
+    if ((press_keys & 0x8 || press_keys & 0x40) && unicode >= 0x28) {
+        unicode = us_querty_shift[unicode - 0x28];
+    }
+
+    if ((press_keys & 0x2 || press_keys & 0x10)) {
+        if (unicode >= 'a' && unicode <= '}') {
+            unicode -= 0x20;
+        }
+        if (unicode >= 0x40 && unicode < 0x60) {
+            unicode &= 0x1F;
+        }
+    }
+
+    if (
+        (toggle_keys & 0x2) == 0 && 
+        keycode > 0x40 && keycode < 0xC0 && 
+        /*Is it a keypad num*/(((unsigned)(0x12 - keycode/32 - keycode % 32) < 3) || (keycode == 0xAE))
+    ) {
+        unicode = 0;
+    }
+
+    if (released) {
+        if (keycode == 0xA0) {
+            press_keys &= ~0x2;
+        } else if (keycode == 0xA3) {
+            press_keys &= ~0x4;
+        } else if (keycode == 0x80) {
+            press_keys &= ~0x8;
+        } else if (keycode == 0xA6) {
+            press_keys &= ~0x10;
+        } else if (keycode == 0xA5) {
+            press_keys &= ~0x20;
+        } else if (keycode == 0x8B) {
+            press_keys &= ~0x40;
+        }
+    } else {
+        if (keycode == 0xA0) {
+            press_keys |= 0x2;
+        } else if (keycode == 0xA3) {
+            press_keys |= 0x4;
+        } else if (keycode == 0x80) {
+            press_keys |= 0x8;
+        } else if (keycode == 0xA6) {
+            press_keys |= 0x10;
+        } else if (keycode == 0xA5) {
+            press_keys |= 0x20;
+        } else if (keycode == 0x8B) {
+            press_keys |= 0x40;
+        } else if (keycode == 0xC0) {
+            toggle_keys ^= 0x1;
+            keyboard_update_leds();
+        } else if (keycode == 0x2E) {
+            toggle_keys ^= 0x2;
+            keyboard_update_leds();
+        } else if (keycode == 0x60) {
+            toggle_keys ^= 0x4;
+            keyboard_update_leds();
+        }
+    }
+    return unicode;
 }
 
 uint32_t keycode_handler(void) {
@@ -153,70 +224,15 @@ uint32_t keycode_handler(void) {
         bool released = (bool)((*keycode_stack_top) >> 8) & 0xFF;
         keycode_stack_top--;
 
-        uint8_t unicode = us_querty[keycode];
-        if ((toggle_keys & 0x4) && unicode >= 0x61) {
-            unicode = us_querty_shift[unicode - 0x28];
-        }
-        if ((press_keys & 0x8 || press_keys & 0x40) && unicode >= 0x28) {
-            unicode = us_querty_shift[unicode - 0x28];
-        }
-
-        if ((press_keys & 0x2 || press_keys & 0x10)) {
-            if (unicode >= 'a' && unicode <= '}') {
-                unicode -= 0x20;
-            }
-            if (unicode >= 0x40 && unicode < 0x60) {
-                unicode &= 0x1F;
-            }
+        uint8_t unicode = process_keycode(keycode, released);
+        
+        if (keycode == 0x63 && (press_keys & 0x12) && (press_keys & 0x24)) {
+            asm volatile ("int3");
+            continue;
         }
 
-        if (
-            (toggle_keys & 0x2) == 0 && 
-            keycode > 0x40 && keycode < 0xC0 && 
-            /*Is it a keypad num*/(((unsigned)(0x12 - keycode/32 - keycode % 32) < 3) || (keycode == 0xAE))
-        ) {
-            unicode = 0;
-        }
-
-        if (released) {
-            if (keycode == 0xA0) {
-                press_keys &= ~0x2;
-            } else if (keycode == 0xA3) {
-                press_keys &= ~0x4;
-            } else if (keycode == 0x80) {
-                press_keys &= ~0x8;
-            } else if (keycode == 0xA6) {
-                press_keys &= ~0x10;
-            } else if (keycode == 0xA5) {
-                press_keys &= ~0x20;
-            } else if (keycode == 0x8B) {
-                press_keys &= ~0x40;
-            }
-        } else {
-            if (keycode == 0xA0) {
-                press_keys |= 0x2;
-            } else if (keycode == 0xA3) {
-                press_keys |= 0x4;
-            } else if (keycode == 0x80) {
-                press_keys |= 0x8;
-            } else if (keycode == 0xA6) {
-                press_keys |= 0x10;
-            } else if (keycode == 0xA5) {
-                press_keys |= 0x20;
-            } else if (keycode == 0x8B) {
-                press_keys |= 0x40;
-            } else if (keycode == 0xC0) {
-                toggle_keys ^= 0x1;
-                keyboard_update_leds();
-            } else if (keycode == 0x2E) {
-                toggle_keys ^= 0x2;
-                keyboard_update_leds();
-            } else if (keycode == 0x60) {
-                toggle_keys ^= 0x4;
-                keyboard_update_leds();
-            } else if (unicode != 0x0) {
-                terminal_eval_unicode(unicode);
-            }
+        if (unicode != 0x0 && released == false) {
+            printf("%c", unicode);
         }
 
         //return ((uint32_t)toggle_keys & 0x7) << 24 | ((uint32_t)press_keys & 0xFE) << 16 | ((uint32_t)released & 0x1) << 16 | ((uint32_t)unicode & 0xFF) << 8 | (uint32_t)keycode & 0xFF;
