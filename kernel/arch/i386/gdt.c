@@ -1,5 +1,7 @@
 #include <kernel/gdt.h>
 
+#include <stddef.h>
+
 #define GDT_MAX_DESCRIPTORS 6
 
 extern void reloadSegments(void);
@@ -8,8 +10,6 @@ extern uint32_t stack_top;
 tss_t __attribute__((section(".bootdata"), used)) tss_1;
 
 gdt_entry_t __attribute__((section(".bootdata"), used)) gdt[GDT_MAX_DESCRIPTORS];
-
-static gdtr_t __attribute__((section(".bootdata"), used)) gdtr;
 
 void __attribute__((section(".boot"), used)) create_gdt_entry(uint8_t index, uint32_t base, uint32_t limit, uint16_t flags) {
     if (limit > 0xFFFFF) {
@@ -27,6 +27,7 @@ void __attribute__((section(".boot"), used)) create_gdt_entry(uint8_t index, uin
 }
 
 void __attribute__((section(".boot"), used)) gdt_init(void) {
+    gdtr_t gdtr;
     // Initialize the GDT
     create_gdt_entry(0, 0, 0, 0);
     create_gdt_entry(1, 0, 0xFFFFF, (GDT_CODE_PL0));
@@ -41,6 +42,33 @@ void __attribute__((section(".boot"), used)) gdt_init(void) {
 
     gdtr.limit = (sizeof gdt) - 1;
     gdtr.base = (uint32_t)&gdt[0];
+
+    asm volatile ("lgdt %0" : : "m"(gdtr) : "memory");
+    reloadSegments();
+
+    asm volatile (
+        "movw $0x28, %%ax\n\t\
+        ltr %%ax" : : : "eax"
+    );
+}
+
+tss_t *get_tss() {
+    return (tss_t *)((uint8_t *)&tss_1 + 0xC0000000);
+}
+
+void gdt_restore() {
+    tss_t *kernel_tss = get_tss();
+    kernel_tss->esp0 = stack_top + 0xC0000000;
+
+    gdt_entry_t *tss_entry = (gdt_entry_t *)((uint8_t *)&gdt[5] + 0xC0000000);
+    tss_entry->base_low = (uint16_t)((uint32_t)kernel_tss & 0xFFFF);
+    tss_entry->base_mid = (uint8_t)(((uint32_t)kernel_tss >> 0x10) & 0xFF);
+    tss_entry->base_high = (uint8_t)(((uint32_t)kernel_tss >> 0x18) & 0xFF);
+    tss_entry->access = 0x89;
+    
+    gdtr_t gdtr;
+    gdtr.limit = sizeof gdt - 1;
+    gdtr.base = (uint32_t)&gdt[0] + 0xC0000000;
 
     asm volatile ("lgdt %0" : : "m"(gdtr) : "memory");
     reloadSegments();

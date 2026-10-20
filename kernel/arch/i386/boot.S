@@ -94,6 +94,12 @@ reloadSegments:
 
 .section .text
 higher_half_start:
+   addl $0xC0000000, %esp
+   addl $0xC0000000, %ebp
+
+   # Update the GDT to higher half to allow removing the identity map
+   call gdt_restore
+
    # Initialize the IDT
    call idt_init
 
@@ -102,6 +108,9 @@ higher_half_start:
 
    # Initialize Heap and Memory Managment
    call heap_init
+
+   # Remove the Identity Map for the first 4 Mib
+   call pd_remove_imap
 
    call terminal_initialize
 
@@ -159,7 +168,6 @@ isr_stub_\vector:
    iret
 .endm
 
-.extern exception_handler
 isr_no_err_stub 0
 isr_no_err_stub 1
 isr_no_err_stub 2
@@ -231,9 +239,10 @@ switch_tasks:
    movl %esi, current_task_TCB  # Current task's TCB is the next task TCB
 
    movl 4(%esi),%esp            # Load ESP for next task's kernel stack from the thread's TCB
-   movl 8(%esi),%eax            # eax = address of page directory for next task
    movl (%esi),%ebx             # ebx = address for the top of the next task's kernel stack
-   movl %ebx,tss_1+4            # Adjust the ESP0 field in the TSS (used by CPU for for CPL=3 -> CPL=0 privilege level changes)
+   call get_tss
+   movl %ebx,4(%eax)            # Adjust the ESP0 field in the TSS (used by CPU for for CPL=3 -> CPL=0 privilege level changes)
+   movl 8(%esi),%eax            # eax = address of page directory for next task
    movl %cr3, %ecx              # ecx = previous task's virtual address space
 
    cmpl %ecx, %eax              # Does the virtual address space need to be changed?
@@ -269,9 +278,10 @@ kill_switch_tasks:
    addl $4, %esp
 
    movl current_task_TCB, %esi  # Readjust esi for any changes
-   movl 8(%esi),%eax            # eax = address of page directory for next task
    movl (%esi),%ebx             # ebx = address for the top of the next task's kernel stack
-   movl %ebx,tss_1+4            # Adjust the ESP0 field in the TSS (used by CPU for for CPL=3 -> CPL=0 privilege level changes)
+   call get_tss
+   movl %ebx,4(%eax)            # Adjust the ESP0 field in the TSS (used by CPU for for CPL=3 -> CPL=0 privilege level changes)
+   movl 8(%esi),%eax            # eax = address of page directory for next task
    movl %cr3, %ecx              # ecx = previous task's virtual address space
 
    cmpl %ecx, %eax              # Does the virtual address space need to be changed?

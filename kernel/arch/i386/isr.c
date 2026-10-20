@@ -118,11 +118,6 @@ void PIT_init() {
     PIT_set_count(3579545/300); // 100 HZ
 }
 
-__attribute__((noreturn))
-void exception_handler() {
-    __asm__ volatile ("cli; hlt"); // Completely hangs the computer
-}
-
 void keyboard_handler() {
     inb(0x60);
     printf("Key Pressed\n");

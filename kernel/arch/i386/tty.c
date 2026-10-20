@@ -7,7 +7,7 @@
 
 #include "vga.h"
 
-static uint16_t* const VGA_MEMORY = (uint16_t*) 0xB8000;
+static uint16_t* const VGA_MEMORY = (uint16_t*) 0xC00B8000;
 
 static size_t terminal_row;
 static size_t terminal_column;
@@ -86,7 +86,7 @@ void terminal_backspace() {
 }
 
 void terminal_putchar(char c) {
-	if (terminal_buffer != (uint16_t *)0xB8000) {
+	if (((uint32_t)terminal_buffer & 0xFFFFF) != 0xB8000) {
 		return;
 	}
 	if (c == '\b') {

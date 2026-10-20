@@ -18,3 +18,7 @@ void __attribute__((section(".boot"), used)) pd_init () {
     page_directory_start[768] = (uint32_t)page_table768_start | 0x7;
     page_directory_start[1023] = (uint32_t)page_directory_start | 0x7;
 }
+
+void pd_remove_imap() {
+    page_directory_start[0] = 0;
+}

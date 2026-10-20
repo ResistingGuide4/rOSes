@@ -23,7 +23,7 @@ static uint32_t dead_stack_count = 0;
 bool piti = false;
 
 void thread_init() {
-    threads[used_threads].esp0 = &stack_top;
+    threads[used_threads].esp0 = &stack_top + 0xC0000000;
     asm volatile ("movl %%cr3, %0" : "=rm"(threads[used_threads].cr3) : : "memory");
     current_task_TCB = threads + used_threads;
     used_threads++;
@@ -64,20 +64,16 @@ tcb_t *new_thread(uint32_t *eip, uint32_t *cr3) {
     asm volatile("movl %%esp, %0" : "=rm"(current_esp) : : "memory");
 
     threads[used_threads].cr3 = pd;
-    threads[used_threads].esp0 = stack+0x3fff;
-    threads[used_threads].esp = stack + 0x3feb; // ESP after pushing to set up for a switch
-    asm volatile (
-        "movl %0, %%esp\n\t"
-        "pushl %1\n\t"
-        "pushl 0\n\t"
-        "pushl 0\n\t"
-        "pushl 0\n\t"
-        "pushl %0\n\t"
-        "movl %2, %%esp"
-        :
-        : "rm"(stack+0x3fff), "rm"(eip), "rm"(current_esp)
-        : "memory"
-    );
+    
+    uint32_t *frame = (uint32_t *)(stack + 0x4000) - 5;
+    frame[0] = 0;
+    frame[1] = 0;
+    frame[2] = 0;
+    frame[3] = 0;
+    frame[4] = (uint32_t)eip;
+
+    threads[used_threads].esp0 = stack+0x4000;
+    threads[used_threads].esp = stack + 0x3fec; // ESP after pushing to set up for a switch
 
     if (current_task_TCB == NULL) {
         current_task_TCB = threads + used_threads;
@@ -117,7 +113,6 @@ void read_threads() {
     for (unsigned int i = 0; i < used_threads; i++) {
         printf("Thread esp0: %X | Thread esp: %X | Thread cr3: %X\n", threads[i].esp0, threads[i].esp, threads[i].cr3);
     }
-    printf("%d", used_threads);
 }
 
 uint32_t get_thread_index() {

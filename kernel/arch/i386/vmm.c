@@ -9,6 +9,15 @@
 
 #define SPACE_SIZE 512
 
+/* Higher Half Layout (Not Yet Implemented):
+    0xC0000000-0xCFFFFFFF: Main Kernel Fuctions and Execution
+    0xD0000000-0xDFFFEFFF: Kernel Modules
+    0xDFFFF000-0xDFFFFFFF: Guard Page
+    0xE0000000-0xEFFFFFFF: Heap Space
+    0xF0000000-0xF0000FFF: Guard Page
+    0xF0001000-0xFFFFFFFF: MMIO
+*/
+
 vmm_block_t user_space[SPACE_SIZE]; //Binary Tree representing free space below 0xC0000000
 vmm_block_t *user_space_end = user_space - 1; //Pointer to the last free block in user_space
 
@@ -17,8 +26,8 @@ vmm_block_t *kernel_space_end = kernel_space - 1; //Same function as user_space_
 
 void vmm_init() {
     user_space_end++;
-    user_space_end->addr = (void *)0x400000;
-    user_space_end->size = 785408;
+    user_space_end->addr = (void *)0x0;
+    user_space_end->size = 786432;
 
     kernel_space_end++;
     kernel_space_end->addr = (void *)0xC0400000; // Be sure to account for the recursive map at the end

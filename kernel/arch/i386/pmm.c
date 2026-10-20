@@ -15,6 +15,9 @@ pmm_block_t *last_freed = free_blocks - 1;
 pmm_block_t *coalesce_ptr = NULL;
 
 void pmm_init(struct multiboot_tag_mmap *mmap, uint32_t magic) {
+    if ((uint32_t)mmap < 0x400000) {
+        mmap = (struct multiboot_tag_mmap *)((uint8_t *)mmap + 0xC0000000);
+    }
     memory_map = mmap;
     multiboot_magic = magic;
 
