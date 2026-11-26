@@ -1,4 +1,5 @@
 *.iso
 isodir
+iso_root
 sysroot
 *.md
