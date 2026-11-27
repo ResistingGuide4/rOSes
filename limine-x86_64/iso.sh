@@ -3,7 +3,9 @@ if [ ! -d "./limine-binary" ]; then
     ./install-limine.sh
 fi
 
-make
+export SYSROOT="$(pwd)/sysroot"
+
+(cd kernel && make)
 
 # Build "limine" utility.
 make -C limine-binary
@@ -13,7 +15,7 @@ mkdir -p iso_root
 
 # Copy the relevant files over.
 mkdir -p iso_root/boot
-cp -v bin/roses iso_root/boot/
+cp -v sysroot/boot/roses iso_root/boot/
 mkdir -p iso_root/boot/limine
 cp -v limine.conf limine-binary/limine-bios.sys limine-binary/limine-bios-cd.bin \
       limine-binary/limine-uefi-cd.bin iso_root/boot/limine/
@@ -28,7 +30,7 @@ xorriso -as mkisofs -R -r -J -b boot/limine/limine-bios-cd.bin \
         -no-emul-boot -boot-load-size 4 -boot-info-table -hfsplus \
         -apm-block-size 2048 --efi-boot boot/limine/limine-uefi-cd.bin \
         -efi-boot-part --efi-boot-image --protective-msdos-label \
-        iso_root -o image.iso
+        iso_root -o roses.iso
 
 # Install Limine stage 1 and 2 for legacy BIOS boot.
-./limine-binary/limine bios-install image.iso
+./limine-binary/limine bios-install roses.iso

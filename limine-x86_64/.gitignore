@@ -1,5 +1,6 @@
+*.o
+*.d
 *.iso
-isodir
 iso_root
 sysroot
-*.md
+limine-binary

@@ -1,3 +1,5 @@
 #!/bin/sh
 rm -rf iso_root
-rm -rf image.iso
+rm -rf roses.iso
+
+(cd kernel && make clean)
