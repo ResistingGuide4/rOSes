@@ -4,7 +4,11 @@ if [ ! -d "./limine-binary" ]; then
 fi
 
 export SYSROOT="$(pwd)/sysroot"
+export AR=${HOST}-ar
+export AS=${HOST}-as
+export CC=${HOST}-gcc
 
+(cd libc && make)
 (cd kernel && make)
 
 # Build "limine" utility.
