@@ -270,5 +270,4 @@ void terminal_initialize(unsigned int pixel_x, unsigned int pixel_y, struct limi
 			terminal_buffer[index] = terminal_bg_color;
 		}
 	}
-	printf("Hello World!");
 }

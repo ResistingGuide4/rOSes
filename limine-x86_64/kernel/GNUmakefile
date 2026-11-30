@@ -118,6 +118,9 @@ override NASMFILES := $(filter %.asm,$(SRCFILES))
 override OBJ := $(CFILES:.c=.c.o) $(ASFILES:.S=.S.o) $(NASMFILES:.asm=.asm.o)
 override HEADER_DEPS := $($(CFILES:.c=.c.d) $(ASFILES:.S=.S.d) $(NASMFILES:.asm=.asm.d))
 
+CRTBEGIN_OBJ:=$(shell $(CC) $(CFLAGS) -print-file-name=crtbegin.o)
+CRTEND_OBJ:=$(shell $(CC) $(CFLAGS) -print-file-name=crtend.o)
+
 # Default target. This must come first, before header dependencies.
 .PHONY: all install-headers install-kernel
 
@@ -135,26 +138,22 @@ install-kernel: $(SYSROOT)/boot/$(OUTPUT)
 # Link rules for the final executable.
 $(SYSROOT)/boot/$(OUTPUT): GNUmakefile linker.lds $(OBJ)
 	mkdir -p "$(dir $@)"
-	$(LD) $(LDFLAGS) $(OBJ) $(LIBS) -o $@
+	$(LD) $(LDFLAGS)  $(OBJ) $(LIBS) -o $@
 
 # Compilation rules for *.c files.
 %.c.o: %.c GNUmakefile
-	mkdir -p "$(dir $@)"
 	$(CC) $(CFLAGS) $(CPPFLAGS) -c $< -o $@
 
 # Compilation rules for *.S files.
 %.S.o: %.S GNUmakefile
-	mkdir -p "$(dir $@)"
 	$(CC) $(CFLAGS) $(CPPFLAGS) -c $< -o $@
 
 # Compilation rules for *.asm (nasm) files.
 %.asm.o: %.asm GNUmakefile
-	mkdir -p "$(dir $@)"
 	nasm $(NASMFLAGS) -MD $(@:.o=.d) -MP $< -o $@
 
 # Remove object files and the final executable.
 .PHONY: clean
 clean:
-	rm -rf ../sysroot
 	rm -f $(OBJS) *.o */*.o */*/*.o
 	rm -f $(OBJS:.o=.d) *.d */*.d */*/*.d

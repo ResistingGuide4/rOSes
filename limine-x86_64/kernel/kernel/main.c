@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <stdbool.h>
 #include <string.h>
+#include <stdio.h>
 
 #include <limine.h>
 
@@ -68,10 +69,23 @@ static void fb_pattern(struct limine_framebuffer *fb) {
     }
 }
 
+typedef void (*init_fn_t)(void);
+
+extern init_fn_t __init_array_start[];
+extern init_fn_t __init_array_end[];
+
+static void run_global_cstrs(void) {
+    for (init_fn_t *fn = __init_array_start; fn < __init_array_end; ++fn) {
+        (*fn)();
+    }
+}
+
 // The following will be our kernel's entry point.
 // If renaming kmain() to something else, make sure to change the
 // linker script accordingly.
 void kmain(void) {
+    run_global_cstrs();
+
     // Ensure the bootloader actually understands our base revision (see spec).
     if (LIMINE_BASE_REVISION_SUPPORTED(limine_base_revision) == false) {
         hcf();
