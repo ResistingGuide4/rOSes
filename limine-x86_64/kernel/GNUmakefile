@@ -37,13 +37,14 @@ endif
 CFLAGS := -g -O2 -pipe
 
 # User controllable C preprocessor flags. We set none by default.
-CPPFLAGS :=
+CPPFLAGS := --sysroot=$(SYSROOT)
 
 # User controllable nasm flags.
 NASMFLAGS := -g
 
 # User controllable linker flags. We set none by default.
-LDFLAGS :=
+LDFLAGS := -L$(SYSROOT)/usr/lib
+LIBS := -lk
 
 # Check if CC is Clang.
 override CC_IS_CLANG := $(shell ! $(CC) --version 2>/dev/null | grep -q '^Target: '; echo $$?)
@@ -78,7 +79,7 @@ override CFLAGS += \
 
 # Internal C preprocessor flags that should not be changed by the user.
 override CPPFLAGS := \
-    -I kernel \
+    -I include \
     $(CPPFLAGS) \
     -MMD \
     -MP
@@ -134,7 +135,7 @@ install-kernel: $(SYSROOT)/boot/$(OUTPUT)
 # Link rules for the final executable.
 $(SYSROOT)/boot/$(OUTPUT): GNUmakefile linker.lds $(OBJ)
 	mkdir -p "$(dir $@)"
-	$(LD) $(LDFLAGS) $(OBJ) -o $@
+	$(LD) $(LDFLAGS) $(OBJ) $(LIBS) -o $@
 
 # Compilation rules for *.c files.
 %.c.o: %.c GNUmakefile

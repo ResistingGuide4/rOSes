@@ -2,7 +2,7 @@ DEFAULT_HOST:=x86_64-elf
 HOST?=DEFAULT_HOST
 HOSTARCH:=x86_64
 
-CFLAGS?=-O2 -g
+CFLAGS?=-O2 -g -mno-mmx -mno-sse -mno-sse2 -mno-red-zone -mcmodel=kernel -mno-80387 -m64 -march=x86-64 -mabi=sysv -fno-stack-protector -fno-stack-check -fno-PIC
 CPPFLAGS?=
 LDFLAGS?=
 LIBS?=
@@ -16,7 +16,7 @@ LIBDIR?=$(EXEC_PREFIX)/lib
 CC?=cc
 
 CFLAGS:=$(CFLAGS) -ffreestanding -Wall -Wextra
-CPPFLAGS:=$(CPPFLAGS) -D__is_libc -Iinclude
+CPPFLAGS:=$(CPPFLAGS) -D__is_libc -I$(SYSROOT)/usr/include
 LIBK_CFLAGS:=$(CFLAGS)
 LIBK_CPPFLAGS:=$(CPPFLAGS) -D__is_libk
 

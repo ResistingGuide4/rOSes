@@ -8,8 +8,10 @@ export AR=${HOST}-ar
 export AS=${HOST}-as
 export CC=${HOST}-gcc
 
-(cd libc && make)
-(cd kernel && make)
+(cd libc && make install-headers)
+(cd kernel && make install-headers)
+(cd libc && make install-libs)
+(cd kernel && make install-kernel)
 
 # Build "limine" utility.
 make -C limine-binary

@@ -2,7 +2,10 @@
 #include <stddef.h>
 #include <stdbool.h>
 #include <string.h>
+
 #include <limine.h>
+
+#include <tty.h>
 
 // Set the base revision to 6, this is recommended as this is the latest
 // base revision described by the Limine boot protocol specification.
@@ -60,7 +63,7 @@ static void fb_pattern(struct limine_framebuffer *fb) {
         for (size_t x = 0; x < fb->width; x++) {
             uint8_t nX = x * 255 / fb->width;
             uint8_t nY = y * 255 / fb->height;
-            fb_ptr[y * (fb->pitch / 4) + x] = fb_pixel(fb, 0, nY, nX);
+            fb_ptr[y * (fb->pitch / 4) + x] = fb_pixel(fb, 0, 255, 0);
         }
     }
 }
@@ -90,6 +93,7 @@ void kmain(void) {
         }
 
         fb_pattern(framebuffer);
+        terminal_initialize(20, 20, framebuffer);
     }
 
     // We're done, just hang...
