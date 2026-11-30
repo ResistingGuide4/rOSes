@@ -37,7 +37,7 @@ endif
 CFLAGS := -g -O2 -pipe
 
 # User controllable C preprocessor flags. We set none by default.
-CPPFLAGS := --sysroot=$(SYSROOT)
+CPPFLAGS := --sysroot=$(SYSROOT) -D__is_kernel
 
 # User controllable nasm flags.
 NASMFLAGS := -g
@@ -61,7 +61,8 @@ override CFLAGS += \
     -Wextra \
     -std=gnu11 \
     -ffreestanding \
-    -fno-stack-protector \
+    -fstack-protector-strong \
+	-mstack-protector-guard=global \
     -fno-stack-check \
     -fno-lto \
     -fno-PIC \
@@ -112,7 +113,7 @@ endif
 # Use "find" to glob all *.c, *.S, and *.asm files in the tree and obtain the
 # object and header dependency file names.
 override SRCFILES := $(shell find -L kernel -type f 2>/dev/null | LC_ALL=C sort)
-override CFILES := $(filter %.c,$(SRCFILES))
+override CFILES := $(filter-out kernel/ssp.c kernel/main.c, $(filter %.c, $(SRCFILES)))
 override ASFILES := $(filter %.S,$(SRCFILES))
 override NASMFILES := $(filter %.asm,$(SRCFILES))
 override OBJ := $(CFILES:.c=.c.o) $(ASFILES:.S=.S.o) $(NASMFILES:.asm=.asm.o)
@@ -136,9 +137,15 @@ install-kernel: $(SYSROOT)/boot/$(OUTPUT)
 -include $(HEADER_DEPS)
 
 # Link rules for the final executable.
-$(SYSROOT)/boot/$(OUTPUT): GNUmakefile linker.lds $(OBJ)
+$(SYSROOT)/boot/$(OUTPUT): GNUmakefile linker.lds $(OBJ) kernel/ssp.o kernel/main.o
 	mkdir -p "$(dir $@)"
-	$(LD) $(LDFLAGS)  $(OBJ) $(LIBS) -o $@
+	$(LD) $(LDFLAGS)  $(OBJ) kernel/ssp.o kernel/main.o $(LIBS) -o $@
+
+kernel/main.o: kernel/main.c
+	$(CC) $(CFLAGS) $(CPPFLAGS) -fno-stack-protector -c $< -o $@
+
+kernel/ssp.o: kernel/ssp.c
+	$(CC) $(CFLAGS) $(CPPFLAGS) -fno-stack-protector -c $< -o $@
 
 # Compilation rules for *.c files.
 %.c.o: %.c GNUmakefile

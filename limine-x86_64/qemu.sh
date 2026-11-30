@@ -2,4 +2,4 @@
 set -e
 . ./iso.sh
 
-qemu-system-x86_64 -cdrom roses.iso
+qemu-system-x86_64 -s -S -cdrom roses.iso

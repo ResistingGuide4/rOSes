@@ -84,6 +84,9 @@ static void run_global_cstrs(void) {
 // If renaming kmain() to something else, make sure to change the
 // linker script accordingly.
 void kmain(void) {
+    extern void init_ssp(void);
+
+    init_ssp();
     run_global_cstrs();
 
     // Ensure the bootloader actually understands our base revision (see spec).
