@@ -7,6 +7,7 @@
 #include <limine.h>
 
 #include <tty.h>
+#include <gdt.h>
 
 // Set the base revision to 6, this is recommended as this is the latest
 // base revision described by the Limine boot protocol specification.
@@ -80,14 +81,16 @@ static void run_global_cstrs(void) {
     }
 }
 
+extern void init_ssp(void);
+
 // The following will be our kernel's entry point.
 // If renaming kmain() to something else, make sure to change the
 // linker script accordingly.
 void kmain(void) {
-    extern void init_ssp(void);
-
     init_ssp();
     run_global_cstrs();
+
+	gdt_init();
 
     // Ensure the bootloader actually understands our base revision (see spec).
     if (LIMINE_BASE_REVISION_SUPPORTED(limine_base_revision) == false) {
@@ -111,6 +114,7 @@ void kmain(void) {
 
         fb_pattern(framebuffer);
         terminal_initialize(20, 20, framebuffer);
+		printf("Hello World");
     }
 
     // We're done, just hang...

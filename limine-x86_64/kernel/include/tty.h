@@ -24,6 +24,7 @@ void terminal_write(const char* data, size_t size);
 void terminal_writestring(const char* data);
 void terminal_scrollup(void);
 void terminal_eval_unicode(uint8_t c);
+void terminal_setcolor(uint8_t fr, uint8_t fg, uint8_t fb, uint8_t br, uint8_t bg, uint8_t bb);
 void terminal_save(terminal_t *terminal);
 void terminal_restore(terminal_t *terminal);
 
