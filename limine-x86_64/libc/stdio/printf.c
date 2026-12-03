@@ -65,7 +65,7 @@ int printf(const char* restrict format, ...) {
 		} else if (*format == 'd') {
 			format++;
 			int num = va_arg(parameters, int);
-			char buffer[11];
+			char buffer[20];
 			size_t pos = 0;
 
 			uint32_t value;
@@ -102,7 +102,7 @@ int printf(const char* restrict format, ...) {
 		} else if (*format == 'u') {
 			format++;
 			uint32_t value = va_arg(parameters, uint32_t);
-			char buffer[10];
+			char buffer[20];
 			size_t pos = 0;
 
 			size_t start = pos;
@@ -130,7 +130,7 @@ int printf(const char* restrict format, ...) {
 			written += len;
 		} else if (*format == 'x' || *format == 'X') {
 			uint32_t value = va_arg(parameters, uint32_t);
-			char buffer[8];
+			char buffer[16];
 			char *pref = "0x";
 			size_t pos = 0;
 
