@@ -172,7 +172,7 @@ void terminal_putentryat(unsigned char c, size_t x, size_t y) {
 }
 
 void terminal_setcolor(uint8_t fr, uint8_t fg, uint8_t fb, uint8_t br, uint8_t bg, uint8_t bb) {
-	terminal_fg_color = fb_pixel(terminal_framebuffer, fr, fb, fg);
+	terminal_fg_color = fb_pixel(terminal_framebuffer, fr, fg, fb);
 	terminal_bg_color = fb_pixel(terminal_framebuffer, br, bg, bb);
 }
 
