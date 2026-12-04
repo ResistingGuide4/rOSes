@@ -4,7 +4,7 @@
 
 #include <memory.h>
 
-static struct pmm_entry {
+struct pmm_entry {
 	uint64_t addr;
 	uint64_t size; // In pages
 };
@@ -27,6 +27,7 @@ extern char __data_end[];
 __attribute__((aligned(4096)))
 uint64_t pml4[512];
 
+// Sort the selected entry list by Descending Size
 static void shellSort(struct pmm_entry *arr, size_t size) {
     int n = size;
 
@@ -52,6 +53,7 @@ static void shellSort(struct pmm_entry *arr, size_t size) {
     }
 }
 
+// Allocate a Single Page
 static void *alloc_page() {
 	if (phys_pages_left == 0) {
 		// TODO: Swap out to Disk
@@ -72,7 +74,7 @@ static void *alloc_page() {
 	return return_addr;
 }
 
-// 
+// Map the virtual address using the structure stored in pml4
 static int map_page(void *virt_addr, void *phys_addr) {
     phys_addr = (void *)((uintptr_t)phys_addr & ~0xFFF);
     virt_addr = (void *)((uintptr_t)virt_addr & ~0xFFF);
@@ -152,28 +154,40 @@ void mm_init(struct limine_memmap_response *mmap, struct limine_hhdm_response *h
     uintptr_t data_start   = (uintptr_t)&__data_start;
     uintptr_t data_end     = (uintptr_t)&__data_end;
 
+	// Mark usable locations in the pmm
 	hhdm_offset = hhdm->offset;
 	for (size_t i = 0; i < mmap->entry_count; i++) {
-		if (mmap->entries[i]->type == LIMINE_MEMMAP_USABLE && mmap->entries[i]->length != 0) {
-			phys_pages_left += (mmap->entries[i]->length - 1) / 4096;
-			pmm_entries[pmm_size].addr = mmap->entries[i]->base;
-			pmm_entries[pmm_size].size = (mmap->entries[i]->length - 1) / 4096;
+		struct limine_memmap_entry *entry = mmap->entries[i];
+		if (entry->type == LIMINE_MEMMAP_USABLE && entry->length != 0) {
+			phys_pages_left += (entry->length - 1) / 4096;
+			pmm_entries[pmm_size].addr = entry->base;
+			pmm_entries[pmm_size].size = (entry->length - 1) / 4096;
 			pmm_size += 1;
 		}
 	}
+	// Order the entries from largest to smallest
 	shellSort(pmm_entries, pmm_size);
 
+	// Map all physical ram
 	for (size_t i = 0; i < mmap->entry_count; i++) {
-		uint64_t base = mmap->entries[i]->base;
-		uint64_t end = base + mmap->entries[i]->length;
-		for (uint64_t phys_addr = base & ~0xFFFULL; phys_addr < end; phys_addr += 0x1000) {
-			map_page((void *)(uintptr_t)(phys_addr + hhdm_offset), (void *)(uintptr_t)phys_addr);
+		struct limine_memmap_entry *entry = mmap->entries[i];
+		if (
+			entry->type != LIMINE_MEMMAP_RESERVED && 
+			entry->type != LIMINE_MEMMAP_RESERVED_MAPPED && 
+			entry->type != LIMINE_MEMMAP_BAD_MEMORY
+		) {
+			uint64_t base = entry->base;
+			uint64_t end = base + entry->length;
+			for (uint64_t phys_addr = base & ~0xFFFULL; phys_addr < end; phys_addr += 0x1000) {
+				map_page((void *)(uintptr_t)(phys_addr + hhdm_offset), (void *)(uintptr_t)phys_addr);
+			}
 		}
 	}
 
 	uintptr_t virt_base = (uintptr_t)(exec_address->virtual_base);
 	uintptr_t phys_base = (uintptr_t)(exec_address->physical_base);
 
+	// Map kernel segments
 	for (uint64_t virt_addr = text_start & ~0xFFFULL; virt_addr < text_end; virt_addr += 0x1000) {
 		map_page((void *)(uintptr_t)(virt_addr), (void *)(uintptr_t)((virt_addr - virt_base)) + phys_base);
 	}
@@ -184,13 +198,16 @@ void mm_init(struct limine_memmap_response *mmap, struct limine_hhdm_response *h
 		map_page((void *)(uintptr_t)(virt_addr), (void *)(uintptr_t)((virt_addr - virt_base)) + phys_base);
 	}
 
+	// Load pml4 into cr3
 	asm volatile ("mov %0, %%cr3" : : "r"(((uintptr_t)pml4 - virt_base) + phys_base) : "memory");
 
+	// Mark Bootloader-Reclaimable memory as free
 	for (size_t i = 0; i < mmap->entry_count; i++) {
-		if (mmap->entries[i]->type == LIMINE_MEMMAP_BOOTLOADER_RECLAIMABLE && mmap->entries[i]->length != 0) {
-			phys_pages_left += (mmap->entries[i]->length - 1) / 4096;
-			pmm_entries[pmm_size].addr = mmap->entries[i]->base;
-			pmm_entries[pmm_size].size = (mmap->entries[i]->length - 1) / 4096;
+		struct limine_memmap_entry *entry = mmap->entries[i];
+		if (entry->type == LIMINE_MEMMAP_BOOTLOADER_RECLAIMABLE && entry->length != 0) {
+			phys_pages_left += (entry->length - 1) / 4096;
+			pmm_entries[pmm_size].addr = entry->base;
+			pmm_entries[pmm_size].size = (entry->length - 1) / 4096;
 			pmm_size += 1;
 		}
 	}
