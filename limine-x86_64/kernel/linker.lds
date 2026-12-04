@@ -33,13 +33,16 @@ SECTIONS
     /* Move to the next memory page for .text */
     . = ALIGN(CONSTANT(MAXPAGESIZE));
 
+	__text_start = .;
     .text : {
         *(.text .text.*)
     } :text
 
     /* Move to the next memory page for .rodata */
     . = ALIGN(CONSTANT(MAXPAGESIZE));
+	__text_end = .;
 
+	__rodata_start = .;
     .rodata : {
         *(.rodata .rodata.*)
     } :rodata
@@ -52,6 +55,8 @@ SECTIONS
 
     /* Move to the next memory page for .data */
     . = ALIGN(CONSTANT(MAXPAGESIZE));
+	__rodata_end = .;
+
     .init_array : ALIGN(8) {
         __init_array_start = .;
         KEEP(*(SORT_BY_INIT_PRIORITY(.init_array.*)))
@@ -59,6 +64,7 @@ SECTIONS
         __init_array_end = .;
     } :data
 
+	__data_start = .;
     .data : {
         *(.data .data.*)
     } :data
@@ -71,6 +77,7 @@ SECTIONS
         *(.bss .bss.*)
         *(COMMON)
     } :data
+	__data_end = .;
 
     /* Discard .note.* and .eh_frame* since they may cause issues on some hosts. */
     /DISCARD/ : {

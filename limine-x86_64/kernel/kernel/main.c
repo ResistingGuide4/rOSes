@@ -8,7 +8,7 @@
 
 #include <tty.h>
 #include <gdt.h>
-//#include <memory.h>
+#include <memory.h>
 
 // Set the base revision to 6, this is recommended as this is the latest
 // base revision described by the Limine boot protocol specification.
@@ -35,6 +35,21 @@ static volatile struct limine_memmap_request memmap_reclaim = {
     .revision = 0
 };
 struct limine_memmap_response memmap_response;
+
+__attribute__((used, section(".limine_requests")))
+static volatile struct limine_hhdm_request hhdm_reclaim = {
+    .id = LIMINE_HHDM_REQUEST_ID,
+    .revision = 0
+};
+struct limine_hhdm_response hhdm_response;
+
+
+__attribute__((used, section(".limine_requests")))
+static volatile struct limine_executable_address_request executable_address_reclaim = {
+    .id = LIMINE_EXECUTABLE_ADDRESS_REQUEST_ID,
+    .revision = 0
+};
+struct limine_executable_address_response executable_address_response;
 
 // Finally, define the start and end markers for the Limine requests.
 // These can also be moved anywhere, to any .c file, as seen fit.
@@ -97,9 +112,9 @@ extern void init_ssp(void);
 // linker script accordingly.
 void kmain(void) {
     init_ssp();
-    run_global_cstrs();
 
 	gdt_init();
+    run_global_cstrs();
 
     // Ensure the bootloader actually understands our base revision (see spec).
     if (LIMINE_BASE_REVISION_SUPPORTED(limine_base_revision) == false) {
@@ -115,8 +130,10 @@ void kmain(void) {
 	// Get data from requests so memory can be reclaimed
 	memcpy(&framebuffer_response, framebuffer_reclaim.response, sizeof(struct limine_framebuffer_response));
 	memcpy(&memmap_response, memmap_reclaim.response, sizeof(struct limine_memmap_response));
+	memcpy(&hhdm_response, hhdm_reclaim.response, sizeof(struct limine_hhdm_response));
+	memcpy(&executable_address_response, executable_address_reclaim.response, sizeof(struct limine_executable_address_response));
 
-	//mm_init(&memmap_response, memmap_response.entry_count);
+	mm_init(&memmap_response, &hhdm_response, &executable_address_response);
 
     // Print the pattern to every framebuffer.
     for (uint64_t i = 0; i < framebuffer_response.framebuffer_count; i++) {
@@ -130,10 +147,10 @@ void kmain(void) {
         fb_pattern(framebuffer);
         terminal_initialize(framebuffer->width/2 - 130, framebuffer->height/2 - 144, framebuffer);
 		terminal_setcolor(0x44, 0xb3, 0xFF, 0, 0, 0);
-		printf(" EqqGbEDBB@@@@@@@@@BDEEbQggK \nS@@S|rEEI22222GI222rrEt||Q@5E\n{EE||||||||||||||||||||||eEE|\n{sZQQgZgga||||||||[ggpQg@}|Zs\ns}|eEBBg@Qa|qqga|2@EQ@DEI||a2\n55||Z@@BgQ5[@@@@aQ&Qg@@}|||5B\n52||||ZBDZ5c@@@@IQDZBy||||{2@\nQ{a|||||Z2K|eEES|EZr||||||oQ@\n@5i||||||||||||||||||||||[i@@\n@Qea||||||s|||||||s||||||yQ@ \n @5I|||||2Qa|||||Qg|||||dQ@  \n  @ai||||EED||||ZEEr|||2Q@   \n   @ai|||||||qqa||||||2Q@    \n    @gIs|||||Q@S|||||3Q@     \n     @gXa||||sS||||[yQ@      \n      @Qa2a|||||||3[g@       \n        @gm2gqqq3Eq@         \n          @gmPDEqg@          \n");
+		//printf(" EqqGbEDBB@@@@@@@@@BDEEbQggK \nS@@S|rEEI22222GI222rrEt||Q@5E\n{EE||||||||||||||||||||||eEE|\n{sZQQgZgga||||||||[ggpQg@}|Zs\ns}|eEBBg@Qa|qqga|2@EQ@DEI||a2\n55||Z@@BgQ5[@@@@aQ&Qg@@}|||5B\n52||||ZBDZ5c@@@@IQDZBy||||{2@\nQ{a|||||Z2K|eEES|EZr||||||oQ@\n@5i||||||||||||||||||||||[i@@\n@Qea||||||s|||||||s||||||yQ@ \n @5I|||||2Qa|||||Qg|||||dQ@  \n  @ai||||EED||||ZEEr|||2Q@   \n   @ai|||||||qqa||||||2Q@    \n    @gIs|||||Q@S|||||3Q@     \n     @gXa||||sS||||[yQ@      \n      @Qa2a|||||||3[g@       \n        @gm2gqqq3Eq@         \n          @gmPDEqg@          \n");
 		printf("Hello World from rOSes!\n");
     }
-	//print_pmm();
+	print_pmm();
 
     // We're done, just hang...
     hcf();

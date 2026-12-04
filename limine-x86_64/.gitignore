@@ -1,6 +1,7 @@
 *.o
 *.d
 *.iso
+*.log
 iso_root
 sysroot
 limine-binary
