@@ -61,5 +61,5 @@ void gdt_init(void) {
         ltr %%ax" : : : "eax"
     );
 */
-	asm volatile ("cli");
+	asm volatile ("sti");
 }
