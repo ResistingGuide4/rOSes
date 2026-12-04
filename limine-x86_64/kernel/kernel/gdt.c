@@ -33,6 +33,7 @@ void extend_gdt_entry(uint16_t index, uint32_t base_high) {
 }
 
 void gdt_init(void) {
+	asm volatile ("cli");
     gdtr_t gdtr;
     // Initialize the GDT
     create_gdt_entry(0, 0, 0, 0);
@@ -60,4 +61,5 @@ void gdt_init(void) {
         ltr %%ax" : : : "eax"
     );
 */
+	asm volatile ("cli");
 }
