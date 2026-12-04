@@ -185,4 +185,14 @@ void mm_init(struct limine_memmap_response *mmap, struct limine_hhdm_response *h
 	}
 
 	asm volatile ("mov %0, %%cr3" : : "r"(((uintptr_t)pml4 - virt_base) + phys_base) : "memory");
+
+	for (size_t i = 0; i < mmap->entry_count; i++) {
+		if (mmap->entries[i]->type == LIMINE_MEMMAP_BOOTLOADER_RECLAIMABLE && mmap->entries[i]->length != 0) {
+			phys_pages_left += (mmap->entries[i]->length - 1) / 4096;
+			pmm_entries[pmm_size].addr = mmap->entries[i]->base;
+			pmm_entries[pmm_size].size = (mmap->entries[i]->length - 1) / 4096;
+			pmm_size += 1;
+		}
+	}
+	shellSort(pmm_entries, pmm_size);
 }

@@ -64,16 +64,16 @@ int printf(const char* restrict format, ...) {
 			written += len;
 		} else if (*format == 'd') {
 			format++;
-			int num = va_arg(parameters, int);
+			int long long num = va_arg(parameters, long long);
 			char buffer[20];
 			size_t pos = 0;
 
-			uint32_t value;
+			uint64_t value;
 			if (num < 0) {
 				buffer[pos++] = '-';
-				value = (unsigned int) -(num + 1) + 1u;
+				value = (uint64_t) -(num + 1) + 1u;
 			} else {
-				value = (unsigned int) num;
+				value = (uint64_t) num;
 			}
 
 			size_t start = pos;
@@ -101,7 +101,8 @@ int printf(const char* restrict format, ...) {
 			written += len;
 		} else if (*format == 'u') {
 			format++;
-			uint32_t value = va_arg(parameters, uint32_t);
+			uint64_t value = va_arg(parameters, uint64_t);
+
 			char buffer[20];
 			size_t pos = 0;
 
@@ -129,7 +130,8 @@ int printf(const char* restrict format, ...) {
 				return -1;
 			written += len;
 		} else if (*format == 'x' || *format == 'X') {
-			uint32_t value = va_arg(parameters, uint32_t);
+			// TODO: Fix this to only be sized for 64-bits when the ll prefix is added
+			uint64_t value = va_arg(parameters, uint64_t);
 			char buffer[16];
 			char *pref = "0x";
 			size_t pos = 0;
