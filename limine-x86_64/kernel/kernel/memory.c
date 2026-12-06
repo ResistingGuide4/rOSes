@@ -53,6 +53,21 @@ static void shellSort(struct pmm_entry *arr, size_t size) {
     }
 }
 
+// Find (if exists) the pmm_entry that is adjacent to the specified address and add the phys_addr to it
+static size_t mark_adjacent(void *phys_addr) {
+	for (size_t i = 0; i < pmm_size; i++) {
+		if ((uint64_t)phys_addr == pmm_entries[i].addr + pmm_entries[i].size * 4096) {
+			pmm_entries[i].size++;
+			return i;
+		} else if ((uint64_t)phys_addr == pmm_entries[i].addr - 4096) {
+			pmm_entries[i].addr -= 4096;
+			pmm_entries[i].size++;
+			return i;
+		}
+	}
+	return PMM_MAX_SIZE;
+}
+
 // Allocate a Single Page
 static void *alloc_page() {
 	if (phys_pages_left == 0) {
@@ -74,35 +89,43 @@ static void *alloc_page() {
 	return return_addr;
 }
 
+uint64_t *pt_mem;
+size_t pd_mem = 0xFFFFFFFFFFFFFFFF;
 // Map the virtual address using the structure stored in pml4
 static int map_page(void *virt_addr, void *phys_addr) {
-    phys_addr = (void *)((uintptr_t)phys_addr & ~0xFFF);
-    virt_addr = (void *)((uintptr_t)virt_addr & ~0xFFF);
-
-	unsigned long pml4_index = (uint64_t)virt_addr >> 39 & 0x1FF;
-	unsigned long pdpt_index = (uint64_t)virt_addr >> 30 & 0x1FF;
-	unsigned long pd_index = (uint64_t)virt_addr >> 21 & 0x1FF;
+	uint64_t *pt;
 	unsigned long pt_index = (uint64_t)virt_addr >> 12 & 0x1FF;
 
-	if ((pml4[pml4_index] & 0x1) == 0) {
-		pml4[pml4_index] = (uint64_t)alloc_page()| 0x7;
-	}
-	uint64_t *pdpt = (uint64_t *)((pml4[pml4_index] & ~0xFFFULL) + hhdm_offset);
+	if ((((size_t)virt_addr >> 21) & 0x7FFFFFF) == pd_mem) {
+		pt = pt_mem;
+	} else {
+		phys_addr = (void *)((uintptr_t)phys_addr & ~0xFFF);
+    	virt_addr = (void *)((uintptr_t)virt_addr & ~0xFFF);
 
-	if ((pdpt[pdpt_index] & 0x1) == 0) {
-		pdpt[pdpt_index] = (uint64_t)alloc_page()| 0x7;
-	}
-	uint64_t *pd = (uint64_t *)((pdpt[pdpt_index] & ~0xFFFULL) + hhdm_offset);
+		unsigned long pml4_index = (uint64_t)virt_addr >> 39 & 0x1FF;
+		unsigned long pdpt_index = (uint64_t)virt_addr >> 30 & 0x1FF;
+		unsigned long pd_index = (uint64_t)virt_addr >> 21 & 0x1FF;
 
-	if ((pd[pd_index] & 0x1) == 0) {
-		pd[pd_index] = (uint64_t)alloc_page()| 0x7;
-	}
+		if ((pml4[pml4_index] & 0x1) == 0) {
+			pml4[pml4_index] = (uint64_t)alloc_page()| 0x7;
+		}
+		uint64_t *pdpt = (uint64_t *)((pml4[pml4_index] & ~0xFFFULL) + hhdm_offset);
 
-	uint64_t *pt = (uint64_t *)((pd[pd_index] & ~0xFFFULL) + hhdm_offset);
+		if ((pdpt[pdpt_index] & 0x1) == 0) {
+			pdpt[pdpt_index] = (uint64_t)alloc_page()| 0x7;
+		}
+		uint64_t *pd = (uint64_t *)((pdpt[pdpt_index] & ~0xFFFULL) + hhdm_offset);
+
+		if ((pd[pd_index] & 0x1) == 0) {
+			pd[pd_index] = (uint64_t)alloc_page()| 0x7;
+		}
+
+		pt = (uint64_t *)((pd[pd_index] & ~0xFFFULL) + hhdm_offset);
+	}
 
 	if ((pt[pt_index] & 0x1) == 0x1) {
 		pt[pt_index] &= ~0x1;
-		asm volatile ("invlpg %0" : : "m"(phys_addr) : "memory");
+		asm volatile ("invlpg %0" : : "m"(virt_addr) : "memory");
 		// TODO: Invalidate for other cores
 	}
 
@@ -111,32 +134,178 @@ static int map_page(void *virt_addr, void *phys_addr) {
 	return 0;
 }
 
+// Unmap the virtual address using the structure stored in pml4
+static int unmap_page(void *virt_addr) {
+	uint64_t *pt;
+	unsigned long pt_index = (uint64_t)virt_addr >> 12 & 0x1FF;
+
+	if ((((size_t)virt_addr >> 21) & 0x7FFFFFF) == pd_mem) {
+		pt = pt_mem;
+	} else {
+    	virt_addr = (void *)((uintptr_t)virt_addr & ~0xFFF);
+
+		unsigned long pml4_index = (uint64_t)virt_addr >> 39 & 0x1FF;
+		unsigned long pdpt_index = (uint64_t)virt_addr >> 30 & 0x1FF;
+		unsigned long pd_index = (uint64_t)virt_addr >> 21 & 0x1FF;
+
+		if ((pml4[pml4_index] & 0x1) == 0) {
+			return 1;
+		}
+		uint64_t *pdpt = (uint64_t *)((pml4[pml4_index] & ~0xFFFULL) + hhdm_offset);
+
+		if ((pdpt[pdpt_index] & 0x1) == 0) {
+			return 1;
+		}
+		uint64_t *pd = (uint64_t *)((pdpt[pdpt_index] & ~0xFFFULL) + hhdm_offset);
+
+		if ((pd[pd_index] & 0x1) == 0) {
+			return 1;
+		}
+
+		pt = (uint64_t *)((pd[pd_index] & ~0xFFFULL) + hhdm_offset);
+	}
+
+	if ((pt[pt_index] & 0x1) == 0) {
+		return 1;
+	}
+
+	pt[pt_index] = 0;
+	asm volatile ("invlpg %0" : : "m"(virt_addr) : "memory");
+	// TODO: Invalidate for other cores
+
+	return 0;
+}
+
+// Unmap the virtual address using the structure stored in pml4
+static void *get_phys_addr(void *virt_addr) {
+	uint64_t *pt;
+	unsigned long pt_index = (uint64_t)virt_addr >> 12 & 0x1FF;
+
+	if ((((size_t)virt_addr >> 21) & 0x7FFFFFF) == pd_mem) {
+		pt = pt_mem;
+	} else {
+    	virt_addr = (void *)((uintptr_t)virt_addr & ~0xFFF);
+
+		unsigned long pml4_index = (uint64_t)virt_addr >> 39 & 0x1FF;
+		unsigned long pdpt_index = (uint64_t)virt_addr >> 30 & 0x1FF;
+		unsigned long pd_index = (uint64_t)virt_addr >> 21 & 0x1FF;
+
+		if ((pml4[pml4_index] & 0x1) == 0) {
+			return NULL;
+		}
+		uint64_t *pdpt = (uint64_t *)((pml4[pml4_index] & ~0xFFFULL) + hhdm_offset);
+
+		if ((pdpt[pdpt_index] & 0x1) == 0) {
+			return NULL;
+		}
+		uint64_t *pd = (uint64_t *)((pdpt[pdpt_index] & ~0xFFFULL) + hhdm_offset);
+
+		if ((pd[pd_index] & 0x1) == 0) {
+			return NULL;
+		}
+
+		pt = (uint64_t *)((pd[pd_index] & ~0xFFFULL) + hhdm_offset);
+	}
+
+	if ((pt[pt_index] & 0x1) == 0) {
+		return NULL;
+	}
+
+	return (void *)(pt[pt_index] & ~0xFFF);
+}
+
 // 0 - Success | >0 - Failure
 // Size is in pages
-static int pmm_alloc_assign(void *virt_addr, size_t size) {
+static int pmm_alloc_map(void *virt_addr, size_t size) {
 	if (size > phys_pages_left) {
 		// TODO: Swap out to Disk
 		return 1;
 	}
 
-	for (int i = pmm_size - 1; i <= 0; i--) {
-		if (pmm_entries[i].size >= size) {
-			// Found the best fit entry
-			pmm_entries[i].size -= size;
-			if (pmm_entries[i].size == 0) {
-				memmove(pmm_entries + i, pmm_entries + i + 1, (PMM_MAX_SIZE - (i + 1)) * sizeof(struct pmm_entry));
-				pmm_size -= 1;
-			} else {
-				pmm_entries[i].addr += size * 4096;
-			}
-			phys_pages_left -= size;
+	size_t remaining_size = size;
 
-			// TODO: Assign pages to specified virtual block
-			return 0;
+	for (int i = pmm_size - 1; i >= 0; i--) {
+		uintptr_t block_addr = pmm_entries[i].addr;
+		size_t sub_size = pmm_entries[i].size > remaining_size ? remaining_size : pmm_entries[i].size;
+
+		pmm_entries[i].size -= sub_size;
+		if (pmm_entries[i].size == 0) {
+			memmove(&pmm_entries[i], &pmm_entries[i + 1], (pmm_size - (i + 1)) * sizeof(struct pmm_entry));
+			pmm_size -= 1;
+		} else {
+			pmm_entries[i].addr += sub_size * 4096;
+		}
+		phys_pages_left -= sub_size;
+		remaining_size -= sub_size;
+
+		for (size_t i = 0; i < sub_size; i++) {
+			size_t page_offset = size - remaining_size - sub_size + i;
+			if (map_page((void *)((uintptr_t)virt_addr + page_offset * 4096), (void *)(block_addr + i * 4096))) {
+				return 1;
+			}
+		}
+		if (remaining_size == 0) {
+			break;
 		}
 	}
-	// Didn't find proper entry, so use a comination of the last ones
+	if (remaining_size > 0) {
+		return 1;
+	}
+	return 0;
+}
 
+static int pmm_free_unmap(void *virt_addr, size_t size) {
+	size_t last_freed = PMM_MAX_SIZE;
+	size_t added = pmm_size;
+	for (size_t i = 0; i < size; i++) {
+		uint64_t *phys_addr = get_phys_addr((uint8_t *)virt_addr + i * 4096);
+		if (phys_addr == NULL) {
+			continue;
+		}
+		if (last_freed != PMM_MAX_SIZE && pmm_entries[last_freed].addr - 4096 == (uint64_t)phys_addr) {
+			pmm_entries[last_freed].addr -= 4096;
+			pmm_entries[last_freed].size++;
+		} else if (last_freed != PMM_MAX_SIZE && pmm_entries[last_freed].addr + pmm_entries[last_freed].size * 4096 == (uint64_t)phys_addr) {
+			pmm_entries[last_freed].size++;
+		} else {
+			size_t adjacent_ind = mark_adjacent(phys_addr);
+
+			// Adjacent_ind is MAX_SIZE when it can't find anything
+			if (adjacent_ind == PMM_MAX_SIZE) {
+				if (pmm_size == PMM_MAX_SIZE) {
+					return 1; // TODO: Find a workaround to make sure it never fails
+				}
+				pmm_entries[pmm_size].addr = (uint64_t)phys_addr;
+				pmm_entries[pmm_size].size = 1;
+				last_freed = pmm_size++;
+			} else {
+				last_freed = adjacent_ind;
+			}
+		}
+		unmap_page((uint8_t *)virt_addr + i * 4096);
+		phys_pages_left++;
+	}
+	for (size_t i = added; i < pmm_size; i++) {
+		for (size_t j = 0; j < i; j++) {
+			if (pmm_entries[i].addr == pmm_entries[j].addr + pmm_entries[j].size * 4096) {
+				pmm_entries[j].size += pmm_entries[i].size;
+				memmove(&pmm_entries[i], &pmm_entries[i + 1], (pmm_size - (i + 1)) * sizeof(struct pmm_entry));
+				i--;
+				pmm_size--;
+				break;
+			}
+			if (pmm_entries[i].addr + pmm_entries[i].size * 4096 == pmm_entries[j].addr) {
+				pmm_entries[j].addr -= pmm_entries[i].size * 4096;
+				pmm_entries[j].size += pmm_entries[i].size;
+				memmove(&pmm_entries[i], &pmm_entries[i + 1], (pmm_size - (i + 1)) * sizeof(struct pmm_entry));
+				i--;
+				pmm_size--;
+				break;
+			}
+		}
+	}
+	shellSort(pmm_entries, pmm_size);
+	return 0;
 }
 
 void print_pmm() {
@@ -212,4 +381,7 @@ void mm_init(struct limine_memmap_response *mmap, struct limine_hhdm_response *h
 		}
 	}
 	shellSort(pmm_entries, pmm_size);
+
+	pmm_alloc_map((void *)0x10000, 24);
+	pmm_free_unmap((void *)0x10000, 24);
 }

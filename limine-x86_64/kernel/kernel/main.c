@@ -154,7 +154,13 @@ void kmain(void) {
 		//printf(" EqqGbEDBB@@@@@@@@@BDEEbQggK \nS@@S|rEEI22222GI222rrEt||Q@5E\n{EE||||||||||||||||||||||eEE|\n{sZQQgZgga||||||||[ggpQg@}|Zs\ns}|eEBBg@Qa|qqga|2@EQ@DEI||a2\n55||Z@@BgQ5[@@@@aQ&Qg@@}|||5B\n52||||ZBDZ5c@@@@IQDZBy||||{2@\nQ{a|||||Z2K|eEES|EZr||||||oQ@\n@5i||||||||||||||||||||||[i@@\n@Qea||||||s|||||||s||||||yQ@ \n @5I|||||2Qa|||||Qg|||||dQ@  \n  @ai||||EED||||ZEEr|||2Q@   \n   @ai|||||||qqa||||||2Q@    \n    @gIs|||||Q@S|||||3Q@     \n     @gXa||||sS||||[yQ@      \n      @Qa2a|||||||3[g@       \n        @gm2gqqq3Eq@         \n          @gmPDEqg@          \n");
 		printf("Hello World from rOSes!\n");
     }
-	printf("%X\n", 0xFFFFFFFFFFFFFFFF);
+	/*for (volatile size_t i = 0; i < 0x18000; i++) {
+		*(uint8_t *)(0x10000 + i) = (i + 26)%256;
+		if (*(uint8_t *)(0x10000 + i) == (i + 26)%256) {
+			printf("%u\n", i);
+		}
+	}*/
+	print_pmm();
 
     // We're done, just hang...
     hcf();
