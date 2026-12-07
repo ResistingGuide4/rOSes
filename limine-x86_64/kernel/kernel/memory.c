@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include <memory.h>
+#include <cpuid.h>
 
 struct pmm_entry {
 	uint64_t addr;
@@ -51,6 +52,18 @@ static void shellSort(struct pmm_entry *arr, size_t size) {
             arr[j] = temp;
         }
     }
+}
+
+static inline uint64_t rdmsr(uint32_t msr) {
+	uint32_t low, high;
+	asm volatile ("rdmsr" : "=a"(low), "=d"(high) : "c"(msr));
+	return ((uint64_t)high << 32) | low;
+}
+
+static inline void wrmsr(uint32_t msr, uint64_t value) {
+	uint32_t low = (uint32_t)value;
+	uint32_t high = (uint32_t)(value >> 32);
+	asm volatile ("wrmsr" : : "c"(msr), "a"(low), "d"(high));
 }
 
 // Find (if exists) the pmm_entry that is adjacent to the specified address and add the phys_addr to it
@@ -316,6 +329,7 @@ void print_pmm() {
 }
 
 void mm_init(struct limine_memmap_response *mmap, struct limine_hhdm_response *hhdm, struct limine_executable_address_response *exec_address) {
+	asm volatile ("cli");
 	uintptr_t text_start   = (uintptr_t)&__text_start;
     uintptr_t text_end     = (uintptr_t)&__text_end;
     uintptr_t rodata_start = (uintptr_t)&__rodata_start;
@@ -340,6 +354,7 @@ void mm_init(struct limine_memmap_response *mmap, struct limine_hhdm_response *h
 	// Map all physical ram
 	for (size_t i = 0; i < mmap->entry_count; i++) {
 		struct limine_memmap_entry *entry = mmap->entries[i];
+		uint8_t write_combine = PTE_PAT(1) & (entry->type == LIMINE_MEMMAP_FRAMEBUFFER ? 0xFF : 0x00);
 		if (
 			entry->type != LIMINE_MEMMAP_RESERVED && 
 			entry->type != LIMINE_MEMMAP_RESERVED_MAPPED && 
@@ -348,7 +363,7 @@ void mm_init(struct limine_memmap_response *mmap, struct limine_hhdm_response *h
 			uint64_t base = entry->base;
 			uint64_t end = base + entry->length;
 			for (uint64_t phys_addr = base & ~0xFFFULL; phys_addr < end; phys_addr += 0x1000) {
-				map_page((void *)(uintptr_t)(phys_addr + hhdm_offset), (void *)(uintptr_t)phys_addr, PTE_PRESENT(1) | PTE_RW(1) | PTE_US(0));
+				map_page((void *)(uintptr_t)(phys_addr + hhdm_offset), (void *)(uintptr_t)phys_addr, PTE_PRESENT(1) | PTE_RW(1) | PTE_US(0) | write_combine);
 			}
 		}
 	}
@@ -367,6 +382,18 @@ void mm_init(struct limine_memmap_response *mmap, struct limine_hhdm_response *h
 		map_page((void *)(uintptr_t)(virt_addr), (void *)(uintptr_t)((virt_addr - virt_base)) + phys_base, PTE_PRESENT(1) | PTE_US(0) | PTE_RW(0));
 	}
 
+	uint32_t edx, unused;
+	__cpuid(1, unused, unused, unused, edx);
+	
+	if ((edx >> 15) & 0x1 == 0x1) {
+		uint64_t pat = rdmsr(0x277);
+		pat &= ~(0xFFULL << 32);
+		pat |= (0x01ULL << 32);
+		wrmsr(0x277, pat);
+	}
+
+	asm volatile ("wbinvd");
+
 	// Load pml4 into cr3
 	asm volatile ("mov %0, %%cr3" : : "r"(((uintptr_t)pml4 - virt_base) + phys_base) : "memory");
 
@@ -384,4 +411,5 @@ void mm_init(struct limine_memmap_response *mmap, struct limine_hhdm_response *h
 
 	pmm_alloc_map((void *)0x10000, 24, PTE_PRESENT(1) | PTE_RW(1) | PTE_US(0));
 	//pmm_free_unmap((void *)0x10000, 24);
+	asm volatile ("sti");
 }
