@@ -4,6 +4,15 @@
 #include <limine.h>
 #include <stddef.h>
 
+#define PTE_PRESENT(x)  (x) // PTE Points to a Usable Memory Address
+#define PTE_RW(x)       ((x) << 0x1) // 0 - Read Only            | 1 - Read/Write
+#define PTE_US(x)       ((x) << 0x2) // 0 - Supervisor Only      | 1 - All Users
+#define PTE_PWT(x)      ((x) << 0x3) // 0 - Write-Through        | 1 - Write-Back Caching
+#define PTE_PCD(x)      ((x) << 0x4) // 0 - Enable Caching       | 1 - Disable Caching
+#define PTE_ACCESSED(x) ((x) << 0x5) // 0 - Page wasn't Accessed | 1 - Page was accessed 
+#define PTE_DIRTY(x)    ((x) << 0x6) // 0 - Page wasn't written  | 1 - Page was written to
+#define PTE_PAT(x)      ((x) << 0x7) // If Set, PAT, PCD, and PWT will define the caching type
+
 void mm_init(struct limine_memmap_response *mmap, struct limine_hhdm_response *hhdm, struct limine_executable_address_response *exec_address);
 
 void print_pmm();
