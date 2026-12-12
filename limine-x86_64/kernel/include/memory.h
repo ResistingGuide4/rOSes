@@ -3,6 +3,7 @@
 
 #include <limine.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #define PTE_PRESENT(x)  (x) // PTE Points to a Usable Memory Address
 #define PTE_RW(x)       ((x) << 0x1) // 0 - Read Only            | 1 - Read/Write
@@ -15,6 +16,10 @@
 
 void mm_init(struct limine_memmap_response *mmap, struct limine_hhdm_response *hhdm, struct limine_executable_address_response *exec_address);
 
+void *alloc_block(size_t size, uint8_t flags);
+int free_block(void *virt_addr, size_t size);
+
 void print_pmm();
+void print_vmm();
 
 #endif

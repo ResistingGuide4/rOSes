@@ -1,20 +1,27 @@
-#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdatomic.h>
 
 #include <memory.h>
 #include <cpuid.h>
 
-struct pmm_entry {
+// TODO: Change Entries to Double-Linked List and make sure it can't fail without recovering incorrect pages or partially marking/mapping
+
+struct mm_entry {
 	uint64_t addr;
 	uint64_t size; // In pages
 };
 
 #define PMM_MAX_SIZE 1024
+#define VMM_MAX_SIZE 1024
 
-struct pmm_entry pmm_entries[PMM_MAX_SIZE];
+struct mm_entry pmm_entries[PMM_MAX_SIZE];
 size_t pmm_size = 0;
 size_t phys_pages_left = 0;
+
+struct mm_entry vmm_entries[VMM_MAX_SIZE];
+size_t vmm_size = 0;
+size_t virt_pages_left = 0;
 
 size_t hhdm_offset;
 
@@ -29,7 +36,7 @@ __attribute__((aligned(4096)))
 uint64_t pml4[512];
 
 // Sort the selected entry list by Descending Size
-static void shellSort(struct pmm_entry *arr, size_t size) {
+static void shellSort(struct mm_entry *arr, size_t size) {
     int n = size;
 
     // Start with a large gap, then reduce it step by step
@@ -39,7 +46,7 @@ static void shellSort(struct pmm_entry *arr, size_t size) {
         for (int i = gap; i < n; i++) {
             
             // Current element to be placed correctly
-        	struct pmm_entry temp = arr[i];  
+        	struct mm_entry temp = arr[i];  
             int j = i;
 
             // Shift elements that are greater than temp to make space
@@ -66,7 +73,7 @@ static inline void wrmsr(uint32_t msr, uint64_t value) {
 	asm volatile ("wrmsr" : : "c"(msr), "a"(low), "d"(high));
 }
 
-// Find (if exists) the pmm_entry that is adjacent to the specified address and add the phys_addr to it
+// Find (if exists) the mm_entry that is adjacent to the specified address and add the phys_addr to it
 static size_t mark_adjacent(void *phys_addr) {
 	for (size_t i = 0; i < pmm_size; i++) {
 		if ((uint64_t)phys_addr == pmm_entries[i].addr + pmm_entries[i].size * 4096) {
@@ -81,6 +88,27 @@ static size_t mark_adjacent(void *phys_addr) {
 	return PMM_MAX_SIZE;
 }
 
+// Spinlock Setup
+typedef struct {
+    atomic_flag flag;
+} spinlock_t;
+
+spinlock_t vmm_lock;
+
+void spinlock_init(spinlock_t *lock) {
+    atomic_flag_clear(&lock->flag);
+}
+
+void spinlock_lock(spinlock_t *lock) {
+    while (atomic_flag_test_and_set_explicit(&lock->flag, memory_order_acquire)) {
+        __builtin_ia32_pause();
+    }
+}
+
+void spinlock_unlock(spinlock_t *lock) {
+    atomic_flag_clear_explicit(&lock->flag, memory_order_release);
+}
+
 // Allocate a Single Page
 static void *alloc_page() {
 	if (phys_pages_left == 0) {
@@ -91,7 +119,7 @@ static void *alloc_page() {
 	uint8_t *return_addr = (uint8_t *)pmm_entries[pmm_size - 1].addr;
 	pmm_entries[pmm_size - 1].size -= 1;
 	if (pmm_entries[pmm_size - 1].size == 0) {
-		memmove(pmm_entries + pmm_size - 1, pmm_entries + pmm_size, (PMM_MAX_SIZE - (pmm_size)) * sizeof(struct pmm_entry));
+		memmove(pmm_entries + pmm_size - 1, pmm_entries + pmm_size, (PMM_MAX_SIZE - (pmm_size)) * sizeof(struct mm_entry));
 		pmm_size -= 1;
 	} else {
 		pmm_entries[pmm_size - 1].addr += 4096;
@@ -243,7 +271,7 @@ static int pmm_alloc_map(void *virt_addr, size_t size, uint8_t flags) {
 
 		pmm_entries[i].size -= sub_size;
 		if (pmm_entries[i].size == 0) {
-			memmove(&pmm_entries[i], &pmm_entries[i + 1], (pmm_size - (i + 1)) * sizeof(struct pmm_entry));
+			memmove(&pmm_entries[i], &pmm_entries[i + 1], (pmm_size - (i + 1)) * sizeof(struct mm_entry));
 			pmm_size -= 1;
 		} else {
 			pmm_entries[i].addr += sub_size * 4096;
@@ -273,7 +301,7 @@ static int pmm_free_unmap(void *virt_addr, size_t size) {
 	for (size_t i = 0; i < size; i++) {
 		uint64_t *phys_addr = get_phys_addr((uint8_t *)virt_addr + i * 4096);
 		if (phys_addr == NULL) {
-			continue;
+			return 1; // Page is not currently mapped
 		}
 		if (last_freed != PMM_MAX_SIZE && pmm_entries[last_freed].addr - 4096 == (uint64_t)phys_addr) {
 			pmm_entries[last_freed].addr -= 4096;
@@ -302,7 +330,7 @@ static int pmm_free_unmap(void *virt_addr, size_t size) {
 		for (size_t j = 0; j < i; j++) {
 			if (pmm_entries[i].addr == pmm_entries[j].addr + pmm_entries[j].size * 4096) {
 				pmm_entries[j].size += pmm_entries[i].size;
-				memmove(&pmm_entries[i], &pmm_entries[i + 1], (pmm_size - (i + 1)) * sizeof(struct pmm_entry));
+				memmove(&pmm_entries[i], &pmm_entries[i + 1], (pmm_size - (i + 1)) * sizeof(struct mm_entry));
 				i--;
 				pmm_size--;
 				break;
@@ -310,7 +338,7 @@ static int pmm_free_unmap(void *virt_addr, size_t size) {
 			if (pmm_entries[i].addr + pmm_entries[i].size * 4096 == pmm_entries[j].addr) {
 				pmm_entries[j].addr -= pmm_entries[i].size * 4096;
 				pmm_entries[j].size += pmm_entries[i].size;
-				memmove(&pmm_entries[i], &pmm_entries[i + 1], (pmm_size - (i + 1)) * sizeof(struct pmm_entry));
+				memmove(&pmm_entries[i], &pmm_entries[i + 1], (pmm_size - (i + 1)) * sizeof(struct mm_entry));
 				i--;
 				pmm_size--;
 				break;
@@ -321,15 +349,150 @@ static int pmm_free_unmap(void *virt_addr, size_t size) {
 	return 0;
 }
 
+void *alloc_block(size_t size, uint8_t flags) {
+	spinlock_lock(&vmm_lock);
+	if (size == 0) {
+		spinlock_unlock(&vmm_lock);
+		return NULL;
+	}
+	void *ret_addr = NULL;
+	for (int i = vmm_size - 1; i >= 0; i--) {
+		if (vmm_entries[i].size >= size) {
+			ret_addr = (void *)vmm_entries[i].addr;
+			if (vmm_entries[i].size == size) {
+				memmove(&vmm_entries[i], &vmm_entries[i + 1], (vmm_size - (i + 1)) * sizeof(struct mm_entry));
+				vmm_size--;
+			} else {
+				vmm_entries[i].size -= size;
+				vmm_entries[i].addr += size * 4096;
+				while (i > 0 && vmm_entries[i].size > vmm_entries[i - 1].size) {
+					struct mm_entry tmp = vmm_entries[i];
+					vmm_entries[i] = vmm_entries[i-1];
+					vmm_entries[i-1] = tmp;
+				}
+			}
+			if (pmm_alloc_map(ret_addr, size, flags)) {
+				spinlock_unlock(&vmm_lock);
+				return NULL;
+			}
+			virt_pages_left -= size;
+			spinlock_unlock(&vmm_lock);
+			return ret_addr;
+		}
+	}
+	spinlock_unlock(&vmm_lock);
+	return NULL; // TODO: Find a way to defragment. (Maybe swap current processes to disk, kill, and restart them again)
+}
+
+int free_block(void *virt_addr, size_t size) {
+	spinlock_lock(&vmm_lock);
+	size_t result;
+	if (size == 0 || __builtin_add_overflow((uintptr_t)virt_addr, size * 4096, &result) || ((uintptr_t)virt_addr & 0xFFF)) {
+		spinlock_unlock(&vmm_lock);
+		return 0;
+	}
+	
+	for (size_t i = 0; i < vmm_size; i++) {
+		if ((uintptr_t)virt_addr + size * 4096 == vmm_entries[i].addr) {
+			vmm_entries[i].addr = (uintptr_t)virt_addr;
+			vmm_entries[i].size += size;
+			for (size_t j = 0; j < vmm_size; j++) {
+				if (vmm_entries[j].addr + vmm_entries[j].size * 4096 == vmm_entries[i].addr) {
+					vmm_entries[j].size += vmm_entries[i].size;
+					memmove(&vmm_entries[i], &vmm_entries[i + 1], (vmm_size - (i + 1)) * sizeof(struct mm_entry));
+					vmm_size--;
+					if (j > i) {
+						j--;
+					}
+					i = j;
+					j = 0;
+				}
+			}
+			while (i > 0 && vmm_entries[i].size > vmm_entries[i - 1].size) {
+				struct mm_entry tmp = vmm_entries[i];
+				vmm_entries[i] = vmm_entries[i-1];
+				vmm_entries[i-1] = tmp;
+				i--;
+			}
+			if (pmm_free_unmap(virt_addr, size)) {
+				spinlock_unlock(&vmm_lock);
+				return 1;
+			}
+			virt_pages_left += size;
+			spinlock_unlock(&vmm_lock);
+			return 0;
+		}
+		if ((uintptr_t)virt_addr == vmm_entries[i].addr + vmm_entries[i].size * 4096) {
+			vmm_entries[i].size += size;
+			for (size_t j = 0; j < vmm_size; j++) {
+				if (vmm_entries[j].addr == vmm_entries[i].addr + vmm_entries[i].size * 4096) {
+					vmm_entries[j].addr = vmm_entries[i].addr;
+					vmm_entries[j].size += vmm_entries[i].size;
+					memmove(&vmm_entries[i], &vmm_entries[i + 1], (vmm_size - (i + 1)) * sizeof(struct mm_entry));
+					vmm_size--;
+					i = j;
+					j = 0;
+				}
+			}
+			while (i > 0 && vmm_entries[i].size > vmm_entries[i - 1].size) {
+				struct mm_entry tmp = vmm_entries[i];
+				vmm_entries[i] = vmm_entries[i-1];
+				vmm_entries[i-1] = tmp;
+				i--;
+			}
+			if (pmm_free_unmap(virt_addr, size)) {
+				spinlock_unlock(&vmm_lock);
+				return 1;
+			}
+			virt_pages_left += size;
+			spinlock_unlock(&vmm_lock);
+			return 0;
+		}
+	}
+	if (vmm_size == VMM_MAX_SIZE) {
+		spinlock_unlock(&vmm_lock);
+		return 1;
+	}
+	vmm_entries[vmm_size].addr = (uintptr_t)virt_addr;
+	vmm_entries[vmm_size].size = size;
+	size_t i = vmm_size;
+	while (i > 0 && vmm_entries[i].size > vmm_entries[i - 1].size) {
+		struct mm_entry tmp = vmm_entries[i];
+		vmm_entries[i] = vmm_entries[i-1];
+		vmm_entries[i-1] = tmp;
+		i--;
+	}
+	vmm_size++;
+	if (pmm_free_unmap(virt_addr, size)) {
+		spinlock_unlock(&vmm_lock);
+		return 1;
+	}
+	virt_pages_left += size;
+	spinlock_unlock(&vmm_lock);
+	return 0;
+}
+
 void print_pmm() {
 	printf("PMM Entries:\n");
 	for (size_t i = 0; i < pmm_size; i++) {
 		printf("%u -> Base: %X | Size: %X\n", i, pmm_entries[i].addr, pmm_entries[i].size);
 	}
+	printf("Physical Pages Left: %X\n", phys_pages_left);
+}
+
+void print_vmm() {
+	printf("VMM Entries:\n");
+	for (size_t i = 0; i < vmm_size; i++) {
+		printf("%u -> Base: %X | Size: %X\n", i, vmm_entries[i].addr, vmm_entries[i].size);
+	}
+	printf("Virtual Pages Left: %X\n", virt_pages_left);
 }
 
 void mm_init(struct limine_memmap_response *mmap, struct limine_hhdm_response *hhdm, struct limine_executable_address_response *exec_address) {
 	asm volatile ("cli");
+
+	spinlock_init(&vmm_lock);
+
 	uintptr_t text_start   = (uintptr_t)&__text_start;
     uintptr_t text_end     = (uintptr_t)&__text_end;
     uintptr_t rodata_start = (uintptr_t)&__rodata_start;
@@ -342,9 +505,9 @@ void mm_init(struct limine_memmap_response *mmap, struct limine_hhdm_response *h
 	for (size_t i = 0; i < mmap->entry_count; i++) {
 		struct limine_memmap_entry *entry = mmap->entries[i];
 		if (entry->type == LIMINE_MEMMAP_USABLE && entry->length != 0) {
-			phys_pages_left += (entry->length - 1) / 4096;
+			phys_pages_left += (entry->length) / 4096;
 			pmm_entries[pmm_size].addr = entry->base;
-			pmm_entries[pmm_size].size = (entry->length - 1) / 4096;
+			pmm_entries[pmm_size].size = (entry->length) / 4096;
 			pmm_size += 1;
 		}
 	}
@@ -401,15 +564,26 @@ void mm_init(struct limine_memmap_response *mmap, struct limine_hhdm_response *h
 	for (size_t i = 0; i < mmap->entry_count; i++) {
 		struct limine_memmap_entry *entry = mmap->entries[i];
 		if (entry->type == LIMINE_MEMMAP_BOOTLOADER_RECLAIMABLE && entry->length != 0) {
-			phys_pages_left += (entry->length - 1) / 4096;
+			phys_pages_left += (entry->length) / 4096;
 			pmm_entries[pmm_size].addr = entry->base;
-			pmm_entries[pmm_size].size = (entry->length - 1) / 4096;
+			pmm_entries[pmm_size].size = (entry->length) / 4096;
 			pmm_size += 1;
 		}
 	}
 	shellSort(pmm_entries, pmm_size);
 
-	pmm_alloc_map((void *)0x10000, 24, PTE_PRESENT(1) | PTE_RW(1) | PTE_US(0));
-	//pmm_free_unmap((void *)0x10000, 24);
+	vmm_entries[0].addr = 0;
+	virt_pages_left += vmm_entries[0].size = 0x7ffffffff;
+
+	struct limine_memmap_entry *last_entry = mmap->entries[mmap->entry_count - 1];
+	uint64_t last_align = ((last_entry->base + last_entry->length + 4095) / 4096) * 4096;
+	vmm_entries[1].addr = last_align + hhdm_offset;
+	virt_pages_left += vmm_entries[1].size = (0xffffffff80000000 - last_align - hhdm_offset)/4096;
+
+	vmm_entries[2].addr = data_end;
+	virt_pages_left += vmm_entries[2].size = (0xffffffffffffffff - data_end + 1)/4096;
+	
+	vmm_size = 3;
+
 	asm volatile ("sti");
 }
