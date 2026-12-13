@@ -9,6 +9,7 @@
 #include <tty.h>
 #include <gdt.h>
 #include <memory.h>
+#include <interrupt.h>
 
 // Set the base revision to 6, this is recommended as this is the latest
 // base revision described by the Limine boot protocol specification.
@@ -118,6 +119,7 @@ void kmain(void) {
     init_ssp();
 
 	gdt_init();
+	idt_init();
     run_global_cstrs();
 
     // Ensure the bootloader actually understands our base revision (see spec).
@@ -154,22 +156,17 @@ void kmain(void) {
 		//printf(" EqqGbEDBB@@@@@@@@@BDEEbQggK \nS@@S|rEEI22222GI222rrEt||Q@5E\n{EE||||||||||||||||||||||eEE|\n{sZQQgZgga||||||||[ggpQg@}|Zs\ns}|eEBBg@Qa|qqga|2@EQ@DEI||a2\n55||Z@@BgQ5[@@@@aQ&Qg@@}|||5B\n52||||ZBDZ5c@@@@IQDZBy||||{2@\nQ{a|||||Z2K|eEES|EZr||||||oQ@\n@5i||||||||||||||||||||||[i@@\n@Qea||||||s|||||||s||||||yQ@ \n @5I|||||2Qa|||||Qg|||||dQ@  \n  @ai||||EED||||ZEEr|||2Q@   \n   @ai|||||||qqa||||||2Q@    \n    @gIs|||||Q@S|||||3Q@     \n     @gXa||||sS||||[yQ@      \n      @Qa2a|||||||3[g@       \n        @gm2gqqq3Eq@         \n          @gmPDEqg@          \n");
 		printf("Hello World from rOSes!\n");
     }
-	print_pmm();
-	print_vmm();
-	uint8_t *block = alloc_block(24, PTE_PRESENT(1) | PTE_RW(1));
-	for (volatile size_t i = 0; i < 0x18000; i++) {
+	/*for (volatile size_t i = 0; i < 0x18000; i++) {
 		*(uint8_t *)(block + i) = (i + 26)%256;
 		if (*(uint8_t *)(block + i) != (i + 26)%256) {
 			asm volatile ("cli\n\thlt");
 		}
-	}
-	free_block(block, 24);
-	print_pmm();
-	print_vmm();
+	}*/
 
-	for (size_t i = 0; i < 5; i++ ) {
-		printf("Testing\n");
-	}
+	// Test that exception_handler runs on a 
+	uint64_t *testing = (uint64_t *)0x10000;
+	*testing = 0x796F75726D6F6D;
+
     // We're done, just hang...
     hcf();
 }
