@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdatomic.h>
+#include <stdbool.h>
 
 #include <memory.h>
 #include <cpuid.h>
@@ -514,10 +515,22 @@ void mm_init(struct limine_memmap_response *mmap, struct limine_hhdm_response *h
 	// Order the entries from largest to smallest
 	shellSort(pmm_entries, pmm_size);
 
+	bool pat = false;
+
+	uint32_t edx, unused;
+	__cpuid(1, unused, unused, unused, edx);
+	
+	if ((edx & (1u << 16)) != 0) {
+		pat = true;
+		uint64_t pat = rdmsr(0x277);
+		pat = (pat & ~(0xFFULL << 32)) | (0x01ULL << 32);
+		wrmsr(0x277, pat);
+	}
+
 	// Map all physical ram
 	for (size_t i = 0; i < mmap->entry_count; i++) {
 		struct limine_memmap_entry *entry = mmap->entries[i];
-		uint8_t write_combine = PTE_PAT(1) & (entry->type == LIMINE_MEMMAP_FRAMEBUFFER ? 0xFF : 0x00);
+		uint8_t write_combine = PTE_PAT(1) & (entry->type == LIMINE_MEMMAP_FRAMEBUFFER ? 0xFF : 0x00) & (pat ? 0xFF : 0x00);
 		if (
 			entry->type != LIMINE_MEMMAP_RESERVED && 
 			entry->type != LIMINE_MEMMAP_RESERVED_MAPPED && 
@@ -543,16 +556,6 @@ void mm_init(struct limine_memmap_response *mmap, struct limine_hhdm_response *h
 	}
 	for (uint64_t virt_addr = rodata_start & ~0xFFFULL; virt_addr < rodata_end; virt_addr += 0x1000) {
 		map_page((void *)(uintptr_t)(virt_addr), (void *)(uintptr_t)((virt_addr - virt_base)) + phys_base, PTE_PRESENT(1) | PTE_US(0) | PTE_RW(0));
-	}
-
-	uint32_t edx, unused;
-	__cpuid(1, unused, unused, unused, edx);
-	
-	if ((edx >> 15) & 0x1 == 0x1) {
-		uint64_t pat = rdmsr(0x277);
-		pat &= ~(0xFFULL << 32);
-		pat |= (0x01ULL << 32);
-		wrmsr(0x277, pat);
 	}
 
 	asm volatile ("wbinvd");

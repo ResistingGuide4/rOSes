@@ -167,6 +167,9 @@ void kmain(void) {
 	print_pmm();
 	print_vmm();
 
+	for (size_t i = 0; i < 5; i++ ) {
+		printf("Testing\n");
+	}
     // We're done, just hang...
     hcf();
 }

@@ -230,7 +230,14 @@ void terminal_write(const char* data, size_t size) {
 void terminal_scrollup(void) {
 	for (size_t i = 0; i < (VGA_HEIGHT-1) * 16; i++) {
 		const size_t base = (i+start_y) * terminal_framebuffer->pitch/4 + start_x;
-		memcpy(terminal_buffer + base, terminal_buffer + base + 16*terminal_framebuffer->pitch/4, VGA_WIDTH * 36);
+		const uint64_t *src = (uint64_t *)(terminal_buffer + base + 16*terminal_framebuffer->pitch/4);
+		uint64_t *dest = (uint64_t *)(terminal_buffer + base);
+		for (size_t j = 0; j < VGA_WIDTH * 9 / 2; j++) {
+			*(dest + j) = *(src + j);
+		}
+		if (VGA_WIDTH % 2 == 1) {
+			*(dest + VGA_WIDTH * 9 - 1) = *(src + VGA_WIDTH * 9 - 1);
+		}
 	}
 	line_length[0] = 0;
 	for (unsigned int i = 0; i < VGA_HEIGHT-1; i++) {
