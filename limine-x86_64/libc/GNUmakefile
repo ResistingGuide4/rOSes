@@ -41,6 +41,7 @@ string/memmove.o \
 string/memset.o \
 string/strlen.o \
 string/strcpy.o \
+string/strncmp.o \
 
 HOSTEDOBJS=\
 $(ARCH_HOSTEDOBJS) \

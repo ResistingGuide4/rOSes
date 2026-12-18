@@ -15,6 +15,7 @@ void* memmove(void*, const void*, size_t);
 void* memset(void*, int, size_t);
 size_t strlen(const char*);
 void* strcpy(char* __restrict, const char* __restrict);
+int strncmp(const char* aptr, const char* bptr, size_t size);
 
 #ifdef __cplusplus
 }
