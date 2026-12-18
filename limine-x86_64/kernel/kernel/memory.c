@@ -533,7 +533,6 @@ void mm_init(struct limine_memmap_response *mmap, struct limine_hhdm_response *h
 		uint8_t write_combine = PTE_PAT(1) & (entry->type == LIMINE_MEMMAP_FRAMEBUFFER ? 0xFF : 0x00) & (pat ? 0xFF : 0x00);
 		if (
 			entry->type != LIMINE_MEMMAP_RESERVED && 
-			entry->type != LIMINE_MEMMAP_RESERVED_MAPPED && 
 			entry->type != LIMINE_MEMMAP_BAD_MEMORY
 		) {
 			uint64_t base = entry->base;

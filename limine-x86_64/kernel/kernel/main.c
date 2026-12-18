@@ -10,6 +10,7 @@
 #include <gdt.h>
 #include <memory.h>
 #include <interrupt.h>
+#include <acpi.h>
 
 // Set the base revision to 6, this is recommended as this is the latest
 // base revision described by the Limine boot protocol specification.
@@ -50,6 +51,15 @@ static volatile struct limine_executable_address_request executable_address_recl
     .id = LIMINE_EXECUTABLE_ADDRESS_REQUEST_ID,
     .revision = 0
 };
+struct limine_executable_address_response executable_address_response;
+
+__attribute__((used, section(".limine_requests")))
+static volatile struct limine_rsdp_request rsdp_reclaim = {
+    .id = LIMINE_RSDP_REQUEST_ID,
+    .revision = 0
+};
+struct limine_rsdp_response rsdp_response;
+
 struct limine_executable_address_response executable_address_response;
 
 // Finally, define the start and end markers for the Limine requests.
@@ -112,14 +122,28 @@ static void run_global_cstrs(void) {
 
 extern void init_ssp(void);
 
+static inline uint64_t rdmsr(uint32_t msr) {
+	uint32_t low, high;
+	asm volatile ("rdmsr" : "=a"(low), "=d"(high) : "c"(msr));
+	return ((uint64_t)high << 32) | low;
+}
+
 // The following will be our kernel's entry point.
 // If renaming kmain() to something else, make sure to change the
 // linker script accordingly.
 void kmain(void) {
     init_ssp();
 
+	// Get data from requests so memory can be reclaimed
+	memcpy(&framebuffer_response, framebuffer_reclaim.response, sizeof(struct limine_framebuffer_response));
+	memcpy(&memmap_response, memmap_reclaim.response, sizeof(struct limine_memmap_response));
+	memcpy(&hhdm_response, hhdm_reclaim.response, sizeof(struct limine_hhdm_response));
+	memcpy(&executable_address_response, executable_address_reclaim.response, sizeof(struct limine_executable_address_response));
+	memcpy(&rsdp_response, rsdp_reclaim.response, sizeof(struct limine_executable_address_response));
+
 	gdt_init();
 	idt_init();
+	acpi_init(rsdp_response.address, hhdm_response.offset);
     run_global_cstrs();
 
     // Ensure the bootloader actually understands our base revision (see spec).
@@ -132,12 +156,6 @@ void kmain(void) {
      || framebuffer_reclaim.response->framebuffer_count < 1) {
         hcf();
     }
-
-	// Get data from requests so memory can be reclaimed
-	memcpy(&framebuffer_response, framebuffer_reclaim.response, sizeof(struct limine_framebuffer_response));
-	memcpy(&memmap_response, memmap_reclaim.response, sizeof(struct limine_memmap_response));
-	memcpy(&hhdm_response, hhdm_reclaim.response, sizeof(struct limine_hhdm_response));
-	memcpy(&executable_address_response, executable_address_reclaim.response, sizeof(struct limine_executable_address_response));
 
 	mm_init(&memmap_response, &hhdm_response, &executable_address_response);
 
@@ -153,7 +171,7 @@ void kmain(void) {
         fb_pattern(framebuffer);
         terminal_initialize(framebuffer->width/2 - 130, framebuffer->height/2 - 144, framebuffer);
 		terminal_setcolor(0x44, 0xb3, 0xFF, 0, 0, 0);
-		//printf(" EqqGbEDBB@@@@@@@@@BDEEbQggK \nS@@S|rEEI22222GI222rrEt||Q@5E\n{EE||||||||||||||||||||||eEE|\n{sZQQgZgga||||||||[ggpQg@}|Zs\ns}|eEBBg@Qa|qqga|2@EQ@DEI||a2\n55||Z@@BgQ5[@@@@aQ&Qg@@}|||5B\n52||||ZBDZ5c@@@@IQDZBy||||{2@\nQ{a|||||Z2K|eEES|EZr||||||oQ@\n@5i||||||||||||||||||||||[i@@\n@Qea||||||s|||||||s||||||yQ@ \n @5I|||||2Qa|||||Qg|||||dQ@  \n  @ai||||EED||||ZEEr|||2Q@   \n   @ai|||||||qqa||||||2Q@    \n    @gIs|||||Q@S|||||3Q@     \n     @gXa||||sS||||[yQ@      \n      @Qa2a|||||||3[g@       \n        @gm2gqqq3Eq@         \n          @gmPDEqg@          \n");
+		printf(" EqqGbEDBB@@@@@@@@@BDEEbQggK \nS@@S|rEEI22222GI222rrEt||Q@5E\n{EE||||||||||||||||||||||eEE|\n{sZQQgZgga||||||||[ggpQg@}|Zs\ns}|eEBBg@Qa|qqga|2@EQ@DEI||a2\n55||Z@@BgQ5[@@@@aQ&Qg@@}|||5B\n52||||ZBDZ5c@@@@IQDZBy||||{2@\nQ{a|||||Z2K|eEES|EZr||||||oQ@\n@5i||||||||||||||||||||||[i@@\n@Qea||||||s|||||||s||||||yQ@ \n @5I|||||2Qa|||||Qg|||||dQ@  \n  @ai||||EED||||ZEEr|||2Q@   \n   @ai|||||||qqa||||||2Q@    \n    @gIs|||||Q@S|||||3Q@     \n     @gXa||||sS||||[yQ@      \n      @Qa2a|||||||3[g@       \n        @gm2gqqq3Eq@         \n          @gmPDEqg@          \n");
 		printf("Hello World from rOSes!\n");
     }
 	/*for (volatile size_t i = 0; i < 0x18000; i++) {
@@ -162,10 +180,10 @@ void kmain(void) {
 			asm volatile ("cli\n\thlt");
 		}
 	}*/
+	struct MADT *madt = (struct MADT *)find_sdt("APIC");
 
-	// Test that exception_handler runs on a 
-	uint64_t *testing = (uint64_t *)0x10000;
-	*testing = 0x796F75726D6F6D;
+	printf("%X\n", rdmsr(0x1B) & 0xFFFFF000);
+	printf("%X\n", madt->LAPICAddress);
 
     // We're done, just hang...
     hcf();
