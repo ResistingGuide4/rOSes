@@ -134,7 +134,7 @@ static void *alloc_page() {
 uint64_t *pt_mem;
 size_t pd_mem = 0xFFFFFFFFFFFFFFFF;
 // Map the virtual address using the structure stored in pml4
-static int map_page(void *virt_addr, void *phys_addr, uint8_t flags) {
+int map_page(void *virt_addr, void *phys_addr, uint8_t flags) {
 	uint64_t *pt;
 	unsigned long pt_index = (uint64_t)virt_addr >> 12 & 0x1FF;
 
@@ -177,7 +177,7 @@ static int map_page(void *virt_addr, void *phys_addr, uint8_t flags) {
 }
 
 // Unmap the virtual address using the structure stored in pml4
-static int unmap_page(void *virt_addr) {
+int unmap_page(void *virt_addr) {
 	uint64_t *pt;
 	unsigned long pt_index = (uint64_t)virt_addr >> 12 & 0x1FF;
 

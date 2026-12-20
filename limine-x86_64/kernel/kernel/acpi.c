@@ -22,7 +22,7 @@ void *find_sdt(char *sign) {
 	struct RSDT *rsdt = ((struct RSDT *) ((uint64_t)rsdp->RsdtAddress + hhdm_offset));
     struct XSDT *xsdt;
 	if (acpi_ext) {
-		xsdt = (struct XSDT *) (((struct XSDP *)rsdp)->XsdtAddress);
+		xsdt = (struct XSDT *) ((uint64_t)((struct XSDP *)rsdp)->XsdtAddress + hhdm_offset);
 	}
 
     int entries = (rsdt->header.Length - sizeof(rsdt->header)) / (acpi_ext ? 8 : 4);

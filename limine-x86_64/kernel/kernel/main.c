@@ -11,6 +11,7 @@
 #include <memory.h>
 #include <interrupt.h>
 #include <acpi.h>
+#include <apic.h>
 
 // Set the base revision to 6, this is recommended as this is the latest
 // base revision described by the Limine boot protocol specification.
@@ -104,7 +105,7 @@ static void fb_pattern(struct limine_framebuffer *fb) {
         for (size_t x = 0; x < fb->width; x++) {
             uint8_t nX = x * 255 / fb->width;
             uint8_t nY = y * 255 / fb->height;
-            fb_ptr[y * (fb->pitch / 4) + x] = fb_pixel(fb, 0, 0, 0);
+            fb_ptr[y * (fb->pitch / 4) + x] = fb_pixel(fb, 255, nX, nY);
         }
     }
 }
@@ -121,12 +122,6 @@ static void run_global_cstrs(void) {
 }
 
 extern void init_ssp(void);
-
-static inline uint64_t rdmsr(uint32_t msr) {
-	uint32_t low, high;
-	asm volatile ("rdmsr" : "=a"(low), "=d"(high) : "c"(msr));
-	return ((uint64_t)high << 32) | low;
-}
 
 // The following will be our kernel's entry point.
 // If renaming kmain() to something else, make sure to change the
@@ -158,6 +153,8 @@ void kmain(void) {
     }
 
 	mm_init(&memmap_response, &hhdm_response, &executable_address_response);
+	struct MADT *madt = (struct MADT *)find_sdt("APIC");
+	apic_init(madt, hhdm_response.offset);
 
     // Print the pattern to every framebuffer.
     for (uint64_t i = 0; i < framebuffer_response.framebuffer_count; i++) {
@@ -180,10 +177,6 @@ void kmain(void) {
 			asm volatile ("cli\n\thlt");
 		}
 	}*/
-	struct MADT *madt = (struct MADT *)find_sdt("APIC");
-
-	printf("%X\n", rdmsr(0x1B) & 0xFFFFF000);
-	printf("%X\n", madt->LAPICAddress);
 
     // We're done, just hang...
     hcf();

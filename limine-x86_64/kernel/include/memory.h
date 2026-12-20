@@ -19,6 +19,9 @@ void mm_init(struct limine_memmap_response *mmap, struct limine_hhdm_response *h
 void *alloc_block(size_t size, uint8_t flags);
 int free_block(void *virt_addr, size_t size);
 
+int map_page(void *virt_addr, void *phys_addr, uint8_t flags);
+int unmap_page(void *virt_addr);
+
 void print_pmm();
 void print_vmm();
 
