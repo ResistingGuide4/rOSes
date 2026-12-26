@@ -46,6 +46,20 @@ void PIC_set_mask(uint8_t IRQline) {
     outb(port, value);
 }
 
+void PIC_clear_mask(uint8_t IRQline) {
+    uint16_t port;
+    uint8_t value;
+
+    if(IRQline < 8) {
+        port = PIC1_DATA;
+    } else {
+        port = PIC2_DATA;
+        IRQline -= 8;
+    }
+    value = inb(port) & ~(1 << IRQline);
+    outb(port, value);        
+}
+
 //Offset 1 (IRQ 0-7) Master
 //Offset 2 (IRQ 8-15) Slave
 void PIC_remap(int offset1, int offset2)
@@ -121,7 +135,7 @@ void apic_init(struct MADT *madt, uint64_t hhdm_offset) {
 		wrmsr(0x1B, rdmsr(0x1B) | (0x3 << 10));
 	}
 
-	apic_wrreg(APIC_SPURIOUS, apic_rdreg(APIC_SPURIOUS) | 0x1FF);
+	apic_wrreg(APIC_SPURIOUS, apic_rdreg(APIC_SPURIOUS) | 0x125);
 
 	// Mask the LVT Interrupts for now
 	for (size_t i = 0x320; i < 0x380; i += 0x10) {
@@ -133,4 +147,37 @@ void apic_init(struct MADT *madt, uint64_t hhdm_offset) {
     for (int i = 0; i < 16; i++) {
         PIC_set_mask(i);
     }
+
+	apic_wrreg(0x3E0, 0x3); // Use LVT Timer divisor 16
+	apic_wrreg(0x380, 0xFFFFFFFF); // Initialize the LVT Timer to -1
+
+	outb(PIT_MODE_COMMAND, 0x30); // Initialize PIT to One-shot, Low-High Mode
+	outb(0x40,(3579545/300)&0xFF);		// Low byte
+	outb(0x40,((3579545/300)&0xFF00)>>8);	// High byte
+
+	// Wait until the PIT elapses
+	while (1) {
+		outb(0x43, 0xE2);
+		uint8_t status = inb(0x40);
+
+		if (status & 0x80) {
+			break;
+		}
+
+		asm volatile ("pause");
+	}
+
+	apic_wrreg(0x320, 0x1 << 16); // Mask the LVT Timer
+	uint32_t apic_10ms = 0xFFFFFFFF - apic_rdreg(0x390);
+
+	apic_wrreg(0x320, 32 | (1 << 17));
+	apic_wrreg(0x3E0, 0x3); // Use LVT Timer divisor 16
+	apic_wrreg(0x380, apic_10ms); // Initialize the LVT Timer to -1
+}
+
+uint64_t counter = 0;
+
+void apic_timer_int() {
+	printf("Timer Interrupt%u\n", counter++);
+	apic_eoi();
 }

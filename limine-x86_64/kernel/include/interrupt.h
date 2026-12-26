@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#define IDT_MAX_DESCRIPTORS 32
+#define IDT_MAX_DESCRIPTORS 256
 
 typedef struct {
 	uint16_t    isr_low;      // The lower 16 bits of the ISR's address
