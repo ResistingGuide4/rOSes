@@ -13,14 +13,17 @@
 #define PTE_ACCESSED(x) ((x) << 0x5) // 0 - Page wasn't Accessed | 1 - Page was accessed 
 #define PTE_DIRTY(x)    ((x) << 0x6) // 0 - Page wasn't written  | 1 - Page was written to
 #define PTE_PAT(x)      ((x) << 0x7) // If Set, PAT, PCD, and PWT will define the caching type
+#define PTE_GLOBAL(x)   ((x) << 0x8) // If Set, page remains cached through cr3 swap
 
 void mm_init(struct limine_memmap_response *mmap, struct limine_hhdm_response *hhdm, struct limine_executable_address_response *exec_address);
+uint64_t *get_pml4();
 
-void *alloc_block(size_t size, uint8_t flags);
+void *alloc_block(size_t size, uint16_t flags);
 int free_block(void *virt_addr, size_t size);
 
-int map_page(void *virt_addr, void *phys_addr, uint8_t flags);
+int map_page(void *virt_addr, void *phys_addr, uint16_t flags);
 int unmap_page(void *virt_addr);
+void *get_phys_addr(void *virt_addr);
 
 void print_pmm();
 void print_vmm();

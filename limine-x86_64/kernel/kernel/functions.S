@@ -54,6 +54,58 @@ reloadSegments:
 	pop rax
 .endm
 
+.extern piti
+.global switch_tasks
+switch_tasks: # void switch_tasks(struct tcb *thread)
+   # Save previous task's state
+
+   # Notes:
+   #  For System V, RAX, RDI, RSI, RDX, RCX, R8, R9, R10, & R11 are already saved by the caller and don't need to be saved again
+   #  EIP is already saved on the stack by the caller's "CALL" instruction
+   #  The task isn't able to change CR3 so it doesn't need to be saved
+   #  Segment registers are constants (while running kernel code) so they don't need to be saved
+
+	push rbx
+	push rbp
+	push r12
+	push r13
+	push r14
+	push r15
+
+	# Load next task's state
+   	mov  rsi, rdi               # esi = next task's thread control block argument
+	mov rdi, [rip + current_task_TCB]   # edi = address of the previous task's thread control block
+   	mov [rip + current_task_TCB], rsi   # Current task's TCB is the next task TCB
+
+   	mov [rdi + 8], rsp          # Update esp on the previous task's TCB
+
+   mov  rsp, [rsi + 8]          # Load ESP for next task's kernel stack from the thread's TCB
+   mov  rbx, [rsi]              # ebx = address for the top of the next task's kernel stack
+   call get_tss
+   mov [rax+4],rbx              # Adjust the ESP0 field in the TSS (used by CPU for for CPL=3 -> CPL=0 privilege level changes)
+   mov  rax,[rsi+16]            # eax = address of page directory for next task
+   mov  rcx, cr3                # ecx = previous task's virtual address space
+
+   cmp rax,rcx                  # Does the virtual address space need to be changed?
+   je .doneVAS                  # no, virtual address space is the same, so don't reload it and cause TLB flushes
+   mov cr3, rax                 # yes, load the next task's virtual address space
+.doneVAS:
+   mov al, [rip + piti]
+   cmp al, 0x1
+   jne .exit
+   call apic_eoi
+   mov BYTE PTR [rip + piti], 0x0
+   sti
+.exit:
+	pop r15
+	pop r14
+	pop r13
+	pop r12
+	pop rbp
+	pop rbx
+
+   ret                           # Load next task's EIP from its kernel stack
+
 # Create ISRs
 .macro isr_err_stub vector
 isr_stub_\vector:
@@ -101,7 +153,8 @@ isr_err_stub    30
 isr_no_err_stub 31
 isr_stub_32:
 	pushaq
-	call apic_timer_int
+	mov rdi, 0x1
+	call switch_thread
 	popaq
 	iretq
 isr_no_err_stub 33

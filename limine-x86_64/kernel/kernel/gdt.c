@@ -5,8 +5,9 @@
 #define GDT_MAX_DESCRIPTORS 6
 
 extern void reloadSegments(void);
+extern uintptr_t kernel_stack_top;
 
-//tss_t tss_1;
+tss_t tss_1;
 
 gdt_entry_t gdt[GDT_MAX_DESCRIPTORS];
 
@@ -32,6 +33,10 @@ void extend_gdt_entry(uint16_t index, uint32_t base_high) {
     memcpy(ret_entry, &base_high, 43);
 }
 
+uintptr_t get_tss() {
+	return (uintptr_t)&tss_1;
+}
+
 void gdt_init(void) {
 	asm volatile ("cli");
     gdtr_t gdtr;
@@ -41,14 +46,12 @@ void gdt_init(void) {
     create_gdt_entry(2, 0, 0xFFFFF, (GDT_DATA_PL0));
     create_gdt_entry(3, 0, 0xFFFFF, (GDT_DATA_PL3));
     create_gdt_entry(4, 0, 0xFFFFF, (GDT_CODE_PL3));
-//  create_gdt_entry(5, (uint32_t)((uintptr_t)(&tss_1) & 0xFFFFFFFF), sizeof(tss_t) - 1, SEG_CODE_EXA | SEG_PRES(1));
-//	extend_gdt_entry(6, (uint32_t)((uintptr_t)(&tss_1) >> 32));
+    create_gdt_entry(5, (uint32_t)((uintptr_t)(&tss_1) & 0xFFFFFFFF), sizeof(tss_t) - 1, SEG_CODE_EXA | SEG_PRES(1));
+  	extend_gdt_entry(6, (uint32_t)((uintptr_t)(&tss_1) >> 32));
 
-/*
-    tss_1.ss0 = 0x10;
-    tss_1.esp0 = stack_top;
+    tss_1.rsp0 = kernel_stack_top;
     tss_1.iopb = sizeof(tss_t);
-*/
+
     gdtr.limit = (sizeof gdt) - 1;
     gdtr.base = (uint64_t)&gdt[0];
 

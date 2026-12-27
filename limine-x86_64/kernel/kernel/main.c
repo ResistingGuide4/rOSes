@@ -13,6 +13,7 @@
 #include <acpi.h>
 #include <apic.h>
 #include <heap.h>
+#include <threads.h>
 
 // Set the base revision to 6, this is recommended as this is the latest
 // base revision described by the Limine boot protocol specification.
@@ -124,6 +125,10 @@ static void run_global_cstrs(void) {
 
 extern void init_ssp(void);
 
+void thread2();
+
+volatile unsigned int counter1 = 0;
+
 // The following will be our kernel's entry point.
 // If renaming kmain() to something else, make sure to change the
 // linker script accordingly.
@@ -158,6 +163,10 @@ void kmain(void) {
 	struct MADT *madt = (struct MADT *)find_sdt("APIC");
 	apic_init(madt, hhdm_response.offset);
 
+	thread_init(kernel_stack_top);
+
+	new_thread((uintptr_t)thread2, NULL);
+
     // Print the pattern to every framebuffer.
     for (uint64_t i = 0; i < framebuffer_response.framebuffer_count; i++) {
         struct limine_framebuffer *framebuffer = framebuffer_response.framebuffers[i];
@@ -180,6 +189,17 @@ void kmain(void) {
 		}
 	}*/
 
+	while (1) {
+		counter1++;
+	}
     // We're done, just hang...
     hcf();
+}
+
+volatile unsigned int counter2 = 0;
+
+void thread2() {
+	while (1) {
+		counter2++;
+	}
 }

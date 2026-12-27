@@ -128,7 +128,7 @@ void apic_init(struct MADT *madt, uint64_t hhdm_offset) {
 		x2 = false;
 		lapic = (void *)((uint64_t)madt->LAPICAddress + hhdm_offset);
 
-		map_page(lapic, (void *)(uint64_t)(madt->LAPICAddress), PTE_PRESENT(1) | PTE_RW(1) | PTE_PCD(1));
+		map_page(lapic, (void *)(uint64_t)(madt->LAPICAddress), PTE_PRESENT(1) | PTE_RW(1) | PTE_PCD(1) | PTE_GLOBAL(1));
 	} else {
 		x2 = true;
 
@@ -173,11 +173,4 @@ void apic_init(struct MADT *madt, uint64_t hhdm_offset) {
 	apic_wrreg(0x320, 32 | (1 << 17));
 	apic_wrreg(0x3E0, 0x3); // Use LVT Timer divisor 16
 	apic_wrreg(0x380, apic_10ms); // Initialize the LVT Timer to -1
-}
-
-uint64_t counter = 0;
-
-void apic_timer_int() {
-	printf("Timer Interrupt%u\n", counter++);
-	apic_eoi();
 }
