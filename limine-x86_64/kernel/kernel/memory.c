@@ -20,8 +20,10 @@ struct mm_entry pmm_entries[PMM_MAX_SIZE];
 size_t pmm_size = 0;
 size_t phys_pages_left = 0;
 
-struct mm_entry vmm_entries[VMM_MAX_SIZE];
-size_t vmm_size = 0;
+struct mm_entry vmm_kernel_entries[VMM_MAX_SIZE];
+size_t vmm_kernel_size = 0;
+struct mm_entry vmm_user_entries[VMM_MAX_SIZE];
+size_t vmm_user_size = 0;
 size_t virt_pages_left = 0;
 
 size_t hhdm_offset;
@@ -354,8 +356,10 @@ static int pmm_free_unmap(void *virt_addr, size_t size) {
 	return 0;
 }
 
-void *alloc_block(size_t size, uint16_t flags) {
+void *alloc_block(size_t size, uint16_t flags, bool is_kernel) {
 	spinlock_lock(&vmm_lock);
+	struct mm_entry *vmm_entries = (is_kernel ? vmm_kernel_entries : vmm_user_entries);
+	size_t vmm_size = (is_kernel ? vmm_kernel_size : vmm_user_size);
 	if (size == 0) {
 		spinlock_unlock(&vmm_lock);
 		return NULL;
@@ -366,7 +370,7 @@ void *alloc_block(size_t size, uint16_t flags) {
 			ret_addr = (void *)vmm_entries[i].addr;
 			if (vmm_entries[i].size == size) {
 				memmove(&vmm_entries[i], &vmm_entries[i + 1], (vmm_size - (i + 1)) * sizeof(struct mm_entry));
-				vmm_size--;
+				if (is_kernel) {vmm_kernel_size--;} else {vmm_user_size--;}
 			} else {
 				vmm_entries[i].size -= size;
 				vmm_entries[i].addr += size * 4096;
@@ -389,8 +393,10 @@ void *alloc_block(size_t size, uint16_t flags) {
 	return NULL; // TODO: Find a way to defragment. (Maybe swap current processes to disk, kill, and restart them again)
 }
 
-int free_block(void *virt_addr, size_t size) {
+int free_block(void *virt_addr, size_t size, bool is_kernel) {
 	spinlock_lock(&vmm_lock);
+	struct mm_entry *vmm_entries = (is_kernel ? vmm_kernel_entries : vmm_user_entries);
+	size_t vmm_size = (is_kernel ? vmm_kernel_size : vmm_user_size);
 	size_t result;
 	if (size == 0 || __builtin_add_overflow((uintptr_t)virt_addr, size * 4096, &result) || ((uintptr_t)virt_addr & 0xFFF)) {
 		spinlock_unlock(&vmm_lock);
@@ -405,7 +411,7 @@ int free_block(void *virt_addr, size_t size) {
 				if (vmm_entries[j].addr + vmm_entries[j].size * 4096 == vmm_entries[i].addr) {
 					vmm_entries[j].size += vmm_entries[i].size;
 					memmove(&vmm_entries[i], &vmm_entries[i + 1], (vmm_size - (i + 1)) * sizeof(struct mm_entry));
-					vmm_size--;
+					if (is_kernel) {vmm_kernel_size--;} else {vmm_user_size--;}
 					if (j > i) {
 						j--;
 					}
@@ -434,7 +440,7 @@ int free_block(void *virt_addr, size_t size) {
 					vmm_entries[j].addr = vmm_entries[i].addr;
 					vmm_entries[j].size += vmm_entries[i].size;
 					memmove(&vmm_entries[i], &vmm_entries[i + 1], (vmm_size - (i + 1)) * sizeof(struct mm_entry));
-					vmm_size--;
+					if (is_kernel) {vmm_kernel_size--;} else {vmm_user_size--;}
 					i = j;
 					j = 0;
 				}
@@ -467,7 +473,7 @@ int free_block(void *virt_addr, size_t size) {
 		vmm_entries[i-1] = tmp;
 		i--;
 	}
-	vmm_size++;
+	if (is_kernel) {vmm_kernel_size++;} else {vmm_user_size++;}
 	if (pmm_free_unmap(virt_addr, size)) {
 		spinlock_unlock(&vmm_lock);
 		return 1;
@@ -486,9 +492,13 @@ void print_pmm() {
 }
 
 void print_vmm() {
-	printf("VMM Entries:\n");
-	for (size_t i = 0; i < vmm_size; i++) {
-		printf("%u -> Base: %X | Size: %X\n", i, vmm_entries[i].addr, vmm_entries[i].size);
+	printf("VMM Kernel Entries:\n");
+	for (size_t i = 0; i < vmm_kernel_size; i++) {
+		printf("%u -> Base: %X | Size: %X\n", i, vmm_kernel_entries[i].addr, vmm_kernel_entries[i].size);
+	}
+	printf("VMM User Entries:\n");
+	for (size_t i = 0; i < vmm_user_size; i++) {
+		printf("%u -> Base: %X | Size: %X\n", i, vmm_user_entries[i].addr, vmm_user_entries[i].size);
 	}
 	printf("Virtual Pages Left: %X\n", virt_pages_left);
 }
@@ -584,18 +594,19 @@ void mm_init(struct limine_memmap_response *mmap, struct limine_hhdm_response *h
 	}
 	shellSort(pmm_entries, pmm_size);
 
-	//vmm_entries[0].addr = 0;
-	//virt_pages_left += vmm_entries[0].size = 0x7ffffffff;
+	vmm_user_entries[0].addr = 0;
+	virt_pages_left += vmm_user_entries[0].size = 0x7ffffffff;
+	vmm_user_size = 1;
 
 	struct limine_memmap_entry *last_entry = mmap->entries[mmap->entry_count - 1];
 	uint64_t last_align = ((last_entry->base + last_entry->length + 4095) / 4096) * 4096;
-	vmm_entries[0].addr = last_align + hhdm_offset;
-	virt_pages_left += vmm_entries[0].size = (0xffffffff80000000 - last_align - hhdm_offset)/4096;
+	vmm_kernel_entries[0].addr = last_align + hhdm_offset;
+	virt_pages_left += vmm_kernel_entries[0].size = (0xffffffff80000000 - last_align - hhdm_offset)/4096;
 
-	vmm_entries[1].addr = data_end;
-	virt_pages_left += vmm_entries[1].size = (0xffffffffffffffff - data_end + 1)/4096;
+	vmm_kernel_entries[1].addr = data_end;
+	virt_pages_left += vmm_kernel_entries[1].size = (0xffffffffffffffff - data_end + 1)/4096;
 	
-	vmm_size = 2;
+	vmm_kernel_size = 2;
 
 	asm volatile ("sti");
 }

@@ -11,7 +11,7 @@ void *kmalloc(size_t size) {
 		ptr = ptr->next;
 	}
 	if (ptr == NULL) {
-		prev->next = alloc_block(1, PTE_PRESENT(1) | PTE_RW(1));
+		prev->next = alloc_block(1, PTE_PRESENT(1) | PTE_RW(1), true);
 		if (prev->next == NULL) {
 			return NULL;
 		}
@@ -82,7 +82,7 @@ void print_heap() {
 }
 
 void heap_init() {
-	head = alloc_block(16, PTE_PRESENT(1) | PTE_RW(1));
+	head = alloc_block(16, PTE_PRESENT(1) | PTE_RW(1), true);
 
 	if (head == NULL) {
 		return;

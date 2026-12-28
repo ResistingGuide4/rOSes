@@ -20,15 +20,15 @@ struct tcb *new_thread(uintptr_t start_addr, void *cr3) {
 	if (new == NULL) {
 		return NULL;
 	}
-	uint64_t *new_stack = alloc_block(4, PTE_PRESENT(1) | PTE_RW(1) | PTE_GLOBAL(1));
+	uint64_t *new_stack = alloc_block(4, PTE_PRESENT(1) | PTE_RW(1) | PTE_GLOBAL(1), true);
 	if (new_stack == NULL) {
 		kfree(new);
 		return NULL;
 	}
 	if (cr3 == NULL) {
-		cr3 = alloc_block(1, PTE_PRESENT(1) | PTE_RW(1) | PTE_GLOBAL(1));
+		cr3 = alloc_block(1, PTE_PRESENT(1) | PTE_RW(1) | PTE_GLOBAL(1), true);
 		if (cr3 == NULL) {
-			free_block(new_stack, 4);
+			free_block(new_stack, 4, true);
 			kfree(new);
 			return NULL;
 		}
