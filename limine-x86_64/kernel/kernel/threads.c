@@ -70,6 +70,8 @@ void kill_thread(struct tcb *thread) {
 	}
 	thread->next->prev = thread->prev;
 	thread->prev->next = thread->next;
+	free_block(thread->esp0 - 0x4000, 4, true);
+	kfree(thread);
 	asm volatile ("sti");
 }
 

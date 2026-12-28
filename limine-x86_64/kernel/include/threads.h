@@ -14,6 +14,7 @@ struct __attribute__((packed)) tcb {
 };
 
 struct tcb *new_thread(uintptr_t start_addr, void *cr3);
+void kill_thread(struct tcb *thread);
 void switch_thread(bool send_eoi);
 void thread_init();
 
