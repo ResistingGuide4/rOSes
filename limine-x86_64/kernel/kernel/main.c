@@ -164,10 +164,6 @@ void kmain(void) {
 	struct MADT *madt = (struct MADT *)find_sdt("APIC");
 	apic_init(madt, hhdm_response.offset);
 
-	thread_init(kernel_stack_top);
-
-	struct tcb *thread2_ptr = new_thread((uintptr_t)thread2, NULL, true);
-
     // Print the pattern to every framebuffer.
     for (uint64_t i = 0; i < framebuffer_response.framebuffer_count; i++) {
         struct limine_framebuffer *framebuffer = framebuffer_response.framebuffers[i];
@@ -181,28 +177,9 @@ void kmain(void) {
         terminal_initialize(framebuffer->width/2 - 130, framebuffer->height/2 - 144, framebuffer);
 		terminal_setcolor(0x44, 0xb3, 0xFF, 0, 0, 0);
 		//printf(" EqqGbEDBB@@@@@@@@@BDEEbQggK \nS@@S|rEEI22222GI222rrEt||Q@5E\n{EE||||||||||||||||||||||eEE|\n{sZQQgZgga||||||||[ggpQg@}|Zs\ns}|eEBBg@Qa|qqga|2@EQ@DEI||a2\n55||Z@@BgQ5[@@@@aQ&Qg@@}|||5B\n52||||ZBDZ5c@@@@IQDZBy||||{2@\nQ{a|||||Z2K|eEES|EZr||||||oQ@\n@5i||||||||||||||||||||||[i@@\n@Qea||||||s|||||||s||||||yQ@ \n @5I|||||2Qa|||||Qg|||||dQ@  \n  @ai||||EED||||ZEEr|||2Q@   \n   @ai|||||||qqa||||||2Q@    \n    @gIs|||||Q@S|||||3Q@     \n     @gXa||||sS||||[yQ@      \n      @Qa2a|||||||3[g@       \n        @gm2gqqq3Eq@         \n          @gmPDEqg@          \n");
-		printf("Hello World from rOSes!\n");
+		printf("Hello World from rOSes!\3\n");
     }
-	/*for (volatile size_t i = 0; i < 0x18000; i++) {
-		*(uint8_t *)(block + i) = (i + 26)%256;
-		if (*(uint8_t *)(block + i) != (i + 26)%256) {
-			asm volatile ("cli\n\thlt");
-		}
-	}*/
 
-	while (1) {
-		if (counter2 >= 100000 && thread2_ptr != NULL) {
-			kill_thread(thread2_ptr);
-			thread2_ptr = NULL;
-		}
-		counter1++;
-	}
     // We're done, just hang...
     hcf();
-}
-
-void thread2() {
-	while (1) {
-		counter2++;
-	}
 }
