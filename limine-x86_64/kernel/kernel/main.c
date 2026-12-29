@@ -166,7 +166,7 @@ void kmain(void) {
 
 	thread_init(kernel_stack_top);
 
-	struct tcb *thread2_ptr = new_thread((uintptr_t)thread2, NULL);
+	struct tcb *thread2_ptr = new_thread((uintptr_t)thread2, NULL, true);
 
     // Print the pattern to every framebuffer.
     for (uint64_t i = 0; i < framebuffer_response.framebuffer_count; i++) {

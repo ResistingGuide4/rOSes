@@ -9,11 +9,14 @@ struct __attribute__((packed)) tcb {
     uint8_t *esp0;
     uint8_t *esp;
     uint64_t *cr3;
+	uint64_t *pml4; // Virtual Address of cr3
+	struct mm_entry *vmm_user;
+	size_t vmm_user_size;
 	struct tcb *prev;
 	struct tcb *next;
 };
 
-struct tcb *new_thread(uintptr_t start_addr, void *cr3);
+struct tcb *new_thread(uintptr_t start_addr, void *cr3, bool is_kernel);
 void kill_thread(struct tcb *thread);
 void switch_thread(bool send_eoi);
 void thread_init();

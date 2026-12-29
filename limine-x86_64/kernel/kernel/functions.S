@@ -79,23 +79,25 @@ switch_tasks: # void switch_tasks(struct tcb *thread)
 
    	mov [rdi + 8], rsp          # Update esp on the previous task's TCB
 
-   mov  rsp, [rsi + 8]          # Load ESP for next task's kernel stack from the thread's TCB
-   mov  rbx, [rsi]              # ebx = address for the top of the next task's kernel stack
-   call get_tss
-   mov [rax+4],rbx              # Adjust the ESP0 field in the TSS (used by CPU for for CPL=3 -> CPL=0 privilege level changes)
-   mov  rax,[rsi+16]            # eax = address of page directory for next task
-   mov  rcx, cr3                # ecx = previous task's virtual address space
+   	mov  rsp, [rsi + 8]          # Load ESP for next task's kernel stack from the thread's TCB
+   	mov  rbx, [rsi]              # ebx = address for the top of the next task's kernel stack
+   	call get_tss
+   	mov [rax+4],rbx              # Adjust the ESP0 field in the TSS (used by CPU for for CPL=3 -> CPL=0 privilege level changes)
+   	mov  rax,[rsi+16]            # eax = address of page directory for next task
+   	mov  rcx, cr3                # ecx = previous task's virtual address space
 
-   cmp rax,rcx                  # Does the virtual address space need to be changed?
-   je .doneVAS                  # no, virtual address space is the same, so don't reload it and cause TLB flushes
-   mov cr3, rax                 # yes, load the next task's virtual address space
+	cmp rax, 0x0
+	je .doneVAS
+   	cmp rax,rcx                  # Does the virtual address space need to be changed?
+   	je .doneVAS                  # no, virtual address space is the same, so don't reload it and cause TLB flushes
+   	mov cr3, rax                 # yes, load the next task's virtual address space
 .doneVAS:
-   mov al, [rip + piti]
-   cmp al, 0x1
-   jne .exit
-   call apic_eoi
-   mov BYTE PTR [rip + piti], 0x0
-   sti
+   	mov al, [rip + piti]
+   	cmp al, 0x1
+   	jne .exit
+   	call apic_eoi
+   	mov BYTE PTR [rip + piti], 0x0
+   	sti
 .exit:
 	pop r15
 	pop r14

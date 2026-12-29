@@ -8,11 +8,6 @@
 
 // TODO: Change Entries to Double-Linked List and make sure it can't fail without recovering incorrect pages or partially marking/mapping
 
-struct mm_entry {
-	uint64_t addr;
-	uint64_t size; // In pages
-};
-
 #define PMM_MAX_SIZE 1024
 #define VMM_MAX_SIZE 1024
 
@@ -22,7 +17,8 @@ size_t phys_pages_left = 0;
 
 struct mm_entry vmm_kernel_entries[VMM_MAX_SIZE];
 size_t vmm_kernel_size = 0;
-struct mm_entry vmm_user_entries[VMM_MAX_SIZE];
+struct mm_entry vmm_user_storage[VMM_MAX_SIZE];
+struct mm_entry *vmm_user_entries = vmm_user_storage;
 size_t vmm_user_size = 0;
 size_t virt_pages_left = 0;
 
@@ -36,10 +32,29 @@ extern char __data_start[];
 extern char __data_end[];
 
 __attribute__((aligned(4096)))
-uint64_t pml4[512];
+uint64_t pml4_storage[512];
+uint64_t *pml4 = pml4_storage;
 
+// Returns the master top level paging structure
 uint64_t *get_pml4() {
-	return pml4;
+	return pml4_storage;
+}
+
+void set_pml4(uint64_t *new_pml4) {
+	pml4 = new_pml4;
+}
+
+struct mm_entry *get_user_vmm() {
+	return vmm_user_entries;
+}
+
+size_t get_user_vmm_size() {
+	return vmm_user_size;
+}
+
+void set_user_vmm(struct mm_entry *new_user_vmm, size_t new_size) {
+	vmm_user_entries = new_user_vmm;
+	vmm_user_size = new_size;
 }
 
 // Sort the selected entry list by Descending Size
@@ -218,7 +233,7 @@ int unmap_page(void *virt_addr) {
 	}
 
 	pt[pt_index] = 0;
-	asm volatile ("invlpg %0" : : "m"(virt_addr) : "memory");
+	asm volatile ("invlpg (%0)" : : "r"(virt_addr) : "memory");
 	// TODO: Invalidate for other cores
 
 	return 0;
@@ -594,7 +609,7 @@ void mm_init(struct limine_memmap_response *mmap, struct limine_hhdm_response *h
 	}
 	shellSort(pmm_entries, pmm_size);
 
-	vmm_user_entries[0].addr = 0;
+	vmm_user_entries[0].addr = 0x1000;
 	virt_pages_left += vmm_user_entries[0].size = 0x7ffffffff;
 	vmm_user_size = 1;
 
