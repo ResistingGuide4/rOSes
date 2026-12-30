@@ -10,11 +10,15 @@ bool piti = false;
 
 uint8_t used_threads = 0;
 
-// TODO: Swap out the vmm's pml4 and data structure when switching threads
+uint32_t high_pid = 0; // The highest pid that has been started
 
 // Pass NULL for cr3 if you want to create a new PML4
-struct tcb *new_thread(uintptr_t start_addr, void *cr3, bool is_kernel) {
+struct tcb *new_thread(uintptr_t start_addr, void *cr3, bool is_kernel, int pid) {
 	asm volatile ("cli");
+
+	if (high_pid == UINT32_MAX) {
+		return NULL;
+	}
 
 	struct tcb *new = kmalloc(sizeof(struct tcb));
 	if (new == NULL) {
@@ -58,8 +62,13 @@ struct tcb *new_thread(uintptr_t start_addr, void *cr3, bool is_kernel) {
 	new->esp = (uint8_t *)(new_stack + 0x7F9);
 	new->cr3 = (is_kernel ? NULL : get_phys_addr(new_cr3));
 	new->pml4 = new_cr3;
+	new->pid = (pid == -1 ? ++high_pid : (uint32_t)pid);
 	new->vmm_user_size = 1;
 	new->vmm_user = new_vmm;
+
+	if (high_pid < new->pid) {
+		high_pid = new->pid;
+	}
 
 	new_stack[0x7FF] = (uint64_t)start_addr;
 	new_stack[0x7FE] = 0;
@@ -82,8 +91,18 @@ struct tcb *new_thread(uintptr_t start_addr, void *cr3, bool is_kernel) {
 	return new;
 }
 
-void kill_thread(struct tcb *thread) {
+void kill_thread(uint32_t pid) {
 	asm volatile ("cli");
+	if (pid == 0) {
+		return;
+	}
+	struct tcb *thread = current_task_TCB->next;
+	while (thread != current_task_TCB) {
+		if (thread->pid == pid) {
+			break;
+		}
+	}
+
 	if (thread == current_task_TCB) {
 		asm volatile ("sti");
 		return;
@@ -95,6 +114,9 @@ void kill_thread(struct tcb *thread) {
 	}
 	free_block(thread->esp0 - 0x4000, 4, true);
 	kfree(thread);
+	if (threads == thread) {
+		threads = threads->next;
+	}
 	asm volatile ("sti");
 }
 
@@ -121,6 +143,7 @@ void thread_init() {
 	}
 	asm volatile ("movq %%rsp, %0" : "=r"(threads->esp) : : "memory");
 	threads->cr3 = threads->pml4 = NULL;
+	threads->pid = 0;
 	threads->esp0 = (uint8_t *)kernel_stack_top;
 	threads->vmm_user = get_user_vmm();
 	threads->vmm_user_size = get_user_vmm_size();
