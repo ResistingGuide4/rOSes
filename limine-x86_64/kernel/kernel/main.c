@@ -14,6 +14,7 @@
 #include <apic.h>
 #include <heap.h>
 #include <threads.h>
+#include <keyboard.h>
 
 // Set the base revision to 6, this is recommended as this is the latest
 // base revision described by the Limine boot protocol specification.
@@ -125,11 +126,6 @@ static void run_global_cstrs(void) {
 
 extern void init_ssp(void);
 
-void thread2();
-
-volatile unsigned int counter1 = 0;
-volatile unsigned int counter2 = 0;
-
 // The following will be our kernel's entry point.
 // If renaming kmain() to something else, make sure to change the
 // linker script accordingly.
@@ -166,7 +162,7 @@ void kmain(void) {
 
 	thread_init(kernel_stack_top);
 
-	struct tcb *thread2_ptr = new_thread((uintptr_t)thread2, NULL, true, 1);
+	new_thread((uintptr_t)keycode_handler, NULL, true, 2);
 
     // Print the pattern to every framebuffer.
     for (uint64_t i = 0; i < framebuffer_response.framebuffer_count; i++) {
@@ -190,19 +186,6 @@ void kmain(void) {
 		}
 	}*/
 
-	while (1) {
-		if (counter2 >= 100000 && thread2_ptr != NULL) {
-			kill_thread(1);
-			thread2_ptr = NULL;
-		}
-		counter1++;
-	}
     // We're done, just hang...
     hcf();
-}
-
-void thread2() {
-	while (1) {
-		counter2++;
-	}
 }

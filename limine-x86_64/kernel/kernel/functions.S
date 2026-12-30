@@ -161,7 +161,7 @@ isr_stub_32:
 	iretq
 isr_stub_33:
 	pushaq
-	call keyboard_handler
+	call keypress_handler
 	popaq
 	iretq
 isr_no_err_stub 34

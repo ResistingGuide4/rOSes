@@ -25,13 +25,6 @@ void exception_handler() {
     __asm__ volatile ("cli; hlt");
 }
 
-void keyboard_handler() {
-	inb(0x60);
-	apic_eoi();
-	printf("Key Pressed!\n");
-	return;
-}
-
 void idt_set_descriptor(uint8_t vector, void* isr, uint8_t flags);
 void idt_set_descriptor(uint8_t vector, void* isr, uint8_t flags) {
     idt_entry_t* descriptor = &idt[vector];
