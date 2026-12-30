@@ -159,7 +159,11 @@ isr_stub_32:
 	call switch_thread
 	popaq
 	iretq
-isr_no_err_stub 33
+isr_stub_33:
+	pushaq
+	call keyboard_handler
+	popaq
+	iretq
 isr_no_err_stub 34
 isr_no_err_stub 35
 isr_no_err_stub 36

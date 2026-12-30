@@ -18,6 +18,26 @@ struct SDT_Header {
 	uint32_t CreatorRevision;
 } __attribute__((packed));
 
+struct MADT_Entry_0 {
+	uint8_t ACPI_Processor_ID;
+	uint8_t APIC_ID;
+	uint32_t flags;
+} __attribute__((packed));
+
+struct MADT_Entry_1 {
+	uint8_t IOAPIC_ID;
+	uint8_t reserved;
+	uint32_t IOAPIC_Addr;
+	uint32_t GSI_Base;
+} __attribute__((packed));
+
+struct MADT_Entry_2 {
+	uint8_t Bus_Source;
+	uint8_t IRQ_Source;
+	uint32_t GSI;
+	uint16_t flags;
+} __attribute__((packed));
+
 struct MADT_Entry {
 	uint8_t EntryType;
 	uint8_t EntrySize;
@@ -50,7 +70,7 @@ struct XSDP {
 struct XSDT {
 	struct SDT_Header header;
 	uint64_t entries[];
-};
+} __attribute__((packed));
 
 struct RSDT {
 	struct SDT_Header header;

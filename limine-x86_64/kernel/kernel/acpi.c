@@ -19,24 +19,55 @@ bool do_checksum(struct SDT_Header *tableHeader)
 
 // sign is the Signature that the table has
 void *find_sdt(char *sign) {
-	struct RSDT *rsdt = ((struct RSDT *) ((uint64_t)rsdp->RsdtAddress + hhdm_offset));
-    struct XSDT *xsdt;
-	if (acpi_ext) {
-		xsdt = (struct XSDT *) ((uint64_t)((struct XSDP *)rsdp)->XsdtAddress + hhdm_offset);
+    if (rsdp == NULL || sign == NULL)
+        return NULL;
+
+    struct SDT_Header *root;
+    size_t entry_size;
+    if (acpi_ext) {
+        struct XSDP *extended = (struct XSDP *)rsdp;
+        if (extended->XsdtAddress == 0 || extended->XsdtAddress > UINTPTR_MAX - hhdm_offset) {
+            return NULL;
+		}
+        root = (struct SDT_Header *)(uintptr_t)(extended->XsdtAddress + hhdm_offset);
+        entry_size = sizeof(uint64_t);
+        if (strncmp(root->Signature, "XSDT", 4) != 0) {
+            return NULL;
+		}
+    } else {
+        if (rsdp->RsdtAddress == 0 || rsdp->RsdtAddress > UINTPTR_MAX - hhdm_offset) {
+            return NULL;
+		}
+        root = (struct SDT_Header *)(uintptr_t)(rsdp->RsdtAddress + hhdm_offset);
+        entry_size = sizeof(uint32_t);
+        if (strncmp(root->Signature, "RSDT", 4) != 0) {
+            return NULL;
+		}
+    }
+
+    if (root->Length < sizeof(*root) || (root->Length - sizeof(*root)) % entry_size != 0 || !do_checksum(root)) {
+        return NULL;
 	}
 
-    int entries = (rsdt->header.Length - sizeof(rsdt->header)) / (acpi_ext ? 8 : 4);
-
-    for (int i = 0; i < entries; i++)
-    {
-        struct SDT_Header *h;
-		if (acpi_ext) {
-			h = (struct SDT_Header *) (xsdt->entries[i] + hhdm_offset);
+    size_t entries = (root->Length - sizeof(*root)) / entry_size;
+    for (size_t i = 0; i < entries; i++) {
+        uint64_t address;
+        if (acpi_ext) {
+            address = ((struct XSDT *)root)->entries[i];
 		} else {
-			h = (struct SDT_Header *) (rsdt->entries[i] + hhdm_offset);
+            address = ((struct RSDT *)root)->entries[i];
 		}
-        if (!strncmp(h->Signature, sign, 4))
-            return (void *) h;
+        if (address == 0 || address > UINTPTR_MAX - hhdm_offset) {
+            continue;
+		}
+
+        struct SDT_Header *h = (struct SDT_Header *)(uintptr_t)(address + hhdm_offset);
+        if (h->Length < sizeof(*h) || !do_checksum(h)) {
+            continue;
+		}
+        if (!strncmp(h->Signature, sign, 4)) {
+            return h;
+		}
     }
 
     // No FACP found

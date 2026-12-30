@@ -141,7 +141,10 @@ void kmain(void) {
 	memcpy(&memmap_response, memmap_reclaim.response, sizeof(struct limine_memmap_response));
 	memcpy(&hhdm_response, hhdm_reclaim.response, sizeof(struct limine_hhdm_response));
 	memcpy(&executable_address_response, executable_address_reclaim.response, sizeof(struct limine_executable_address_response));
-	memcpy(&rsdp_response, rsdp_reclaim.response, sizeof(struct limine_executable_address_response));
+    memcpy(&rsdp_response, rsdp_reclaim.response, sizeof(rsdp_response));
+	for (size_t i = 100000; i < 200000; i++) {
+		*((uint8_t *)framebuffer_response.framebuffers[0]->address + i) = 128;
+	}
 
 	gdt_init();
 	idt_init();
@@ -163,6 +166,9 @@ void kmain(void) {
 	heap_init();
 	struct MADT *madt = (struct MADT *)find_sdt("APIC");
 	apic_init(madt, hhdm_response.offset);
+	for (size_t i = 0; i < 100000; i++) {
+		*((uint8_t *)framebuffer_response.framebuffers[0]->address + i) = 255;
+	}
 
     // Print the pattern to every framebuffer.
     for (uint64_t i = 0; i < framebuffer_response.framebuffer_count; i++) {

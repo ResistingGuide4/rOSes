@@ -7,6 +7,12 @@
 #include <cpuid.h>
 #include <stdio.h>
 
+struct ioapic {
+	uint64_t *addr;
+	uint32_t gsi_base;
+	uint32_t rde_num; // Number of Redirection Entries
+};
+
 #define PIC1		0x20		/* IO base address for master PIC */
 #define PIC2		0xA0		/* IO base address for slave PIC */
 #define PIC1_COMMAND	PIC1
@@ -38,10 +44,12 @@
 #define PIT_MODE_COMMAND 0x43
 
 #define APIC_SPURIOUS 0xF0
+#define MAX_IOAPICS 256
 
 void apic_init(struct MADT *madt, uint64_t hhdm_offset);
 void apic_eoi();
 void apic_wrreg(uint32_t reg, uint32_t value);
 uint32_t apic_rdreg(uint32_t reg);
+void print_ioapic();
 
 #endif

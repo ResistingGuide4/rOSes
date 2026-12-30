@@ -3,6 +3,8 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <stdio.h>
+#include <apic.h>
 
 #define IDT_MAX_DESCRIPTORS 256
 

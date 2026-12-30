@@ -9,11 +9,27 @@ static bool vectors[IDT_MAX_DESCRIPTORS];
 
 extern void* isr_stub_table[];
 
+static inline uint8_t inb(uint16_t port) {
+    uint8_t ret;
+    __asm__ volatile ( "inb %w1, %b0"
+                   : "=a"(ret)
+                   : "Nd"(port)
+                   : "memory");
+    return ret;
+}
+
 // Default exception handler
 __attribute__((noreturn))
 void exception_handler(void);
 void exception_handler() {
     __asm__ volatile ("cli; hlt");
+}
+
+void keyboard_handler() {
+	inb(0x60);
+	apic_eoi();
+	printf("Key Pressed!\n");
+	return;
 }
 
 void idt_set_descriptor(uint8_t vector, void* isr, uint8_t flags);
