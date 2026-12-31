@@ -97,7 +97,6 @@ switch_tasks: # void switch_tasks(struct tcb *thread)
    	jne .exit
    	call apic_eoi
    	mov BYTE PTR [rip + piti], 0x0
-   	sti
 .exit:
 	pop r15
 	pop r14
@@ -106,7 +105,40 @@ switch_tasks: # void switch_tasks(struct tcb *thread)
 	pop rbp
 	pop rbx
 
-   ret                           # Load next task's EIP from its kernel stack
+	sti
+   	ret                          # Load next task's EIP from its kernel stack
+
+.global kill_switch_tasks
+kill_switch_tasks: # void kill_switch_tasks(struct tcb *thread)
+	# Load next task's state
+   	mov rsi, rdi                 # esi = next task's thread control block argument
+	mov rdi, [rip + current_task_TCB]   # edi = address of the previous task's thread control block
+   	mov [rip + current_task_TCB], rsi   # Current task's TCB is the next task TCB
+
+   	mov  rsp, [rsi + 8]          # Load ESP for next task's kernel stack from the thread's TCB
+   	mov  rbx, [rsi]              # ebx = address for the top of the next task's kernel stack
+   	call get_tss
+   	mov [rax+4],rbx              # Adjust the ESP0 field in the TSS (used by CPU for for CPL=3 -> CPL=0 privilege level changes)
+   	mov  rax,[rsi+16]            # eax = address of page directory for next task
+   	mov  rcx, cr3                # ecx = previous task's virtual address space
+
+	cmp rax, 0x0
+	je .done
+   	cmp rax,rcx                  # Does the virtual address space need to be changed?
+   	je .done                     # no, virtual address space is the same, so don't reload it and cause TLB flushes
+   	mov cr3, rax                 # yes, load the next task's virtual address space
+.done:
+	call kill_thread_ptr
+	pop r15
+	pop r14
+	pop r13
+	pop r12
+	pop rbp
+	pop rbx
+	
+	sti                          # Set interrupts in case this was called from the ikd
+
+	ret                          # Load next task's EIP from its kernel stack
 
 # Create ISRs
 .macro isr_err_stub vector

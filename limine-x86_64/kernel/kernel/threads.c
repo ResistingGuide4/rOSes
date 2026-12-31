@@ -1,7 +1,8 @@
 #include <threads.h>
 
 extern uintptr_t kernel_stack_top;
-extern void switch_tasks(struct tcb *thread);
+extern void switch_tasks(struct tcb *next_thread);
+extern void kill_switch_tasks(struct tcb *next_thread);
 
 struct tcb *threads;
 struct tcb *current_task_TCB;
@@ -12,22 +13,47 @@ uint8_t used_threads = 0;
 
 uint32_t high_pid = 0; // The highest pid that has been started
 
-// Pass NULL for cr3 if you want to create a new PML4
-struct tcb *new_thread(uintptr_t start_addr, void *cr3, bool is_kernel, int pid) {
+// Spinlock Setup
+typedef struct {
+    atomic_flag flag;
+} spinlock_t;
+
+spinlock_t thread_lock;
+
+static void spinlock_init(spinlock_t *lock) {
+    atomic_flag_clear(&lock->flag);
+}
+
+static void spinlock_lock(spinlock_t *lock) {
+    while (atomic_flag_test_and_set_explicit(&lock->flag, memory_order_acquire)) {
+        __builtin_ia32_pause();
+    }
+}
+
+static void spinlock_unlock(spinlock_t *lock) {
+    atomic_flag_clear_explicit(&lock->flag, memory_order_release);
+}
+
+// Pass NULL for cr3 if you want to create a new PML4. Returns the created thread's PID or -1 if invalid
+int new_thread(uintptr_t start_addr, void *cr3, bool is_kernel, int pid) {
 	asm volatile ("cli");
 
 	if (high_pid == UINT32_MAX) {
-		return NULL;
+		return -1;
 	}
+
+	spinlock_lock(&thread_lock);
 
 	struct tcb *new = kmalloc(sizeof(struct tcb));
 	if (new == NULL) {
-		return NULL;
+		spinlock_unlock(&thread_lock);
+		return -1;
 	}
 	uint64_t *new_stack = alloc_block(4, PTE_PRESENT(1) | PTE_RW(1) | PTE_GLOBAL(1), true);
 	if (new_stack == NULL) {
 		kfree(new);
-		return NULL;
+		spinlock_unlock(&thread_lock);
+		return -1;
 	}
 	uint64_t *new_cr3 = (is_kernel ? NULL : cr3);
 	if (new_cr3 == NULL && !is_kernel) {
@@ -35,7 +61,8 @@ struct tcb *new_thread(uintptr_t start_addr, void *cr3, bool is_kernel, int pid)
 		if (new_cr3 == NULL) {
 			free_block(new_stack, 4, true);
 			kfree(new);
-			return NULL;
+			spinlock_unlock(&thread_lock);
+			return -1;
 		}
 		uint64_t *kernel_pml4 = get_pml4();
 		uint64_t *new_pml4 = new_cr3;
@@ -51,7 +78,8 @@ struct tcb *new_thread(uintptr_t start_addr, void *cr3, bool is_kernel, int pid)
 		}
 		free_block(new_stack, 4, true);
 		kfree(new);
-		return NULL;
+		spinlock_unlock(&thread_lock);
+		return -1;
 	}
 	if (!is_kernel) {
 		new_vmm[0].addr = 0x1000;
@@ -88,27 +116,11 @@ struct tcb *new_thread(uintptr_t start_addr, void *cr3, bool is_kernel, int pid)
 	used_threads++;
 
 	asm volatile ("sti");
-	return new;
+	spinlock_unlock(&thread_lock);
+	return (int)new->pid;
 }
 
-void kill_thread(uint32_t pid) {
-	asm volatile ("cli");
-	if (pid == 0) {
-		return;
-	}
-	struct tcb *thread = current_task_TCB->next;
-	while (thread != current_task_TCB) {
-		if (thread->pid == pid) {
-			break;
-		}
-	}
-
-	if (thread == current_task_TCB) {
-		asm volatile ("sti");
-		return;
-	}
-	thread->next->prev = thread->prev;
-	thread->prev->next = thread->next;
+void kill_thread_ptr(struct tcb *thread) {
 	if (thread->cr3 != NULL) {
 		free_block(thread->pml4, 1, true);
 	}
@@ -117,10 +129,47 @@ void kill_thread(uint32_t pid) {
 	if (threads == thread) {
 		threads = threads->next;
 	}
+	used_threads--;
+}
+
+void kill_thread(uint32_t pid) {
+	asm volatile ("cli");
+	if (pid == 0) {
+		return;
+	}
+	spinlock_lock(&thread_lock);
+
+	struct tcb *thread = current_task_TCB->next;
+	while (thread != current_task_TCB) {
+		if (thread->pid == pid) {
+			break;
+		}
+		thread = thread->next;
+	}
+
+	if (thread == current_task_TCB) {
+		if (current_task_TCB->pid != pid) {
+			spinlock_unlock(&thread_lock);
+			return; // Made a loop around and didn't find a valid PID
+		}
+		thread->next->prev = thread->prev;
+		thread->prev->next = thread->next;
+		spinlock_unlock(&thread_lock);
+		kill_switch_tasks(current_task_TCB->next); 
+	}
+
+	thread->next->prev = thread->prev;
+	thread->prev->next = thread->next;
+	spinlock_unlock(&thread_lock);
+
+	kill_thread_ptr(thread);
+
 	asm volatile ("sti");
 }
 
 void switch_thread(bool send_eoi) {
+	asm volatile ("cli");
+	spinlock_lock(&thread_lock);
 	if (used_threads < 2) {
 		if (send_eoi) {
 			apic_eoi();
@@ -133,10 +182,12 @@ void switch_thread(bool send_eoi) {
 		current_task_TCB->vmm_user_size = get_user_vmm_size();
 		set_user_vmm(current_task_TCB->next->vmm_user, current_task_TCB->next->vmm_user_size);
 	}
+	spinlock_unlock(&thread_lock);
 	switch_tasks(current_task_TCB->next);
 }
 
 void thread_init() {
+	spinlock_init(&thread_lock);
 	threads = kmalloc(sizeof(struct tcb));
 	if (threads == NULL) {
 		return;

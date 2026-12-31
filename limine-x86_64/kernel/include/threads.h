@@ -4,6 +4,7 @@
 #include <heap.h>
 #include <stdbool.h>
 #include <apic.h>
+#include <stdatomic.h>
 
 struct __attribute__((packed)) tcb {
     uint8_t *esp0;
@@ -17,7 +18,7 @@ struct __attribute__((packed)) tcb {
 	struct tcb *next;
 };
 
-struct tcb *new_thread(uintptr_t start_addr, void *cr3, bool is_kernel, int pid);
+int new_thread(uintptr_t start_addr, void *cr3, bool is_kernel, int pid);
 void kill_thread(uint32_t pid);
 void switch_thread(bool send_eoi);
 void thread_init();
