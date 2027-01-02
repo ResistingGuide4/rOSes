@@ -124,21 +124,6 @@ static void run_global_cstrs(void) {
     }
 }
 
-volatile size_t counter1 = 0;
-
-volatile size_t counter2 = 0;
-
-void thread2(){
-	while (1) {
-		if (counter2 > 100000) {
-			kill_thread(57);
-			kill_thread(1);
-			asm volatile ("hlt");
-		}
-		counter2++;
-	}
-}
-
 extern void init_ssp(void);
 
 // The following will be our kernel's entry point.
@@ -176,7 +161,6 @@ void kmain(void) {
 	apic_init(madt, hhdm_response.offset);
 
 	thread_init(kernel_stack_top);
-	new_thread((uintptr_t)thread2, NULL, true, 1);
 
 	new_thread((uintptr_t)keycode_handler, NULL, true, 2);
 
@@ -201,10 +185,6 @@ void kmain(void) {
 			asm volatile ("cli\n\thlt");
 		}
 	}*/
-
-	while (1) {
-		counter1++;
-	}
 
     // We're done, just hang...
     hcf();

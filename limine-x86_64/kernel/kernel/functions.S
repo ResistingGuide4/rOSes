@@ -193,7 +193,7 @@ isr_stub_32:
 	iretq
 isr_stub_33:
 	pushaq
-	call keypress_handler
+	call PS2_keypress_handler
 	popaq
 	iretq
 isr_no_err_stub 34

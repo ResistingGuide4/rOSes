@@ -34,65 +34,6 @@ uint8_t keycodes[] = {
     0xCA, 0xCB, 0xCC, 0xCD, 0xCE, 0xCF, 0xD0
 };
 
-static uint8_t extended = 0;
-
-uint16_t PS2_scan_to_key() {
-    uint8_t scan_code = inb(0x60);
-    bool released = false; // Flag
-    if ((scan_code & 0x80) == 0x80) {
-        released = true;
-    } else {
-        released = false;
-    }
-    if (extended > 1) {
-        extended--;
-        return 0xFF;
-    }
-    if (extended == 0) {
-        if (scan_code == 0xE1) {
-            extended = 5;
-            return 0xFF;
-        } else if (scan_code == 0xE0) {
-            extended = 1;
-            return 0xFF;
-        }
-        scan_code &= ~0x80;
-    } else if (extended == 1) {
-        scan_code &= ~0x80;
-        scan_code += 0x49;
-        extended--;
-    }
-    
-    return (uint16_t)released << 8 | (uint16_t)keycodes[scan_code];
-}
-
-void PS2_keyboard_init() {
-    for (int i = 0; i < 3; i++) {
-        PS2_send_byte(0xF0, PS2_PORT_ONE);
-        PS2_send_byte(0x02, PS2_PORT_ONE); // Set Keyboard to Scan Code Two
-        if (PS2_recieve_byte() == 0xFA) {
-            break;
-        }
-    }
-    for (int i = 0; i < 3; i++) {
-        PS2_send_byte(0xED, PS2_PORT_ONE);
-        PS2_send_byte(0x00, PS2_PORT_ONE); // Disable Lock Key Lights
-        if (PS2_recieve_byte() == 0xFA) {
-            break;
-        }
-    }
-}
-
-void PS2_keyboard_update_leds(uint8_t toggle_keys) {
-    for (int i = 0; i < 3; i++) {
-        PS2_send_byte(0xED, PS2_PORT_ONE);
-        PS2_send_byte(toggle_keys, PS2_PORT_ONE);
-        if (PS2_recieve_byte() == 0xFA) {
-            break;
-        }
-    }
-}
-
 void PS2_send_command(uint8_t val) {
     uint32_t timeout = 100000;
 
@@ -130,6 +71,71 @@ uint8_t PS2_recieve_byte() {
         }
     }
     return inb(PS2_DATA);
+}
+
+static uint8_t extended = 0;
+
+uint16_t PS2_scan_to_key() {
+    uint8_t scan_code = inb(0x60);
+    bool released = false; // Flag
+    if ((scan_code & 0x80) == 0x80) {
+        released = true;
+    } else {
+        released = false;
+    }
+    if (extended > 1) {
+        extended--;
+        return 0xFF;
+    }
+    if (extended == 0) {
+        if (scan_code == 0xE1) {
+            extended = 5;
+            return 0xFF;
+        } else if (scan_code == 0xE0) {
+            extended = 1;
+            return 0xFF;
+        }
+        scan_code &= ~0x80;
+    } else if (extended == 1) {
+        scan_code &= ~0x80;
+        scan_code += 0x49;
+        extended--;
+    }
+    
+    return (uint16_t)released << 8 | (uint16_t)keycodes[scan_code];
+}
+
+void PS2_keypress_handler() {
+	uint16_t keycode = PS2_scan_to_key();
+	apic_eoi();
+	keypress_handler(keycode);
+}
+
+void PS2_keyboard_init() {
+    for (int i = 0; i < 3; i++) {
+        PS2_send_byte(0xF0, PS2_PORT_ONE);
+        PS2_send_byte(0x02, PS2_PORT_ONE); // Set Keyboard to Scan Code Two
+        if (PS2_recieve_byte() == 0xFA) {
+            break;
+        }
+    }
+    for (int i = 0; i < 3; i++) {
+        PS2_send_byte(0xED, PS2_PORT_ONE);
+        PS2_send_byte(0x00, PS2_PORT_ONE); // Disable Lock Key Lights
+        if (PS2_recieve_byte() == 0xFA) {
+            break;
+        }
+    }
+}
+
+void PS2_keyboard_update_leds(uint8_t toggle_keys) {
+    for (int i = 0; i < 3; i++) {
+        PS2_send_byte(0xED, PS2_PORT_ONE);
+        PS2_send_byte(toggle_keys, PS2_PORT_ONE);
+        if (PS2_recieve_byte() == 0xFA) {
+            break;
+        }
+    }
 }
 
 void PS2_isolate_keyboard() {

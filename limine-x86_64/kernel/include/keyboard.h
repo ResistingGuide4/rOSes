@@ -8,6 +8,7 @@
 #include <apic.h>
 #include <threads.h>
 
+void keypress_handler(uint16_t keycode);
 uint32_t keycode_handler(void);
 void keyboard_init();
 

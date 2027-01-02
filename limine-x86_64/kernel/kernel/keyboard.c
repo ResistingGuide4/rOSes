@@ -39,10 +39,7 @@ void keyboard_init() {
 	PS2_keyboard_init();
 }
 
-void keypress_handler() {
-    uint16_t keycode = PS2_scan_to_key();
-	apic_eoi();
-
+void keypress_handler(uint16_t keycode) {
     if (keycode == 0xFF) {
         return;
     }

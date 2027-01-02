@@ -138,11 +138,15 @@ uint8_t terminal_font[] = {
 	0x00, 0x00, 0x3c, 0x66, 0xc2, 0xc0, 0xc0, 0xc0, 0xc2, 0x66, 0x3c, 0x0c, 0x06, 0x7c, 0x00, 0x00,
 };
 
+terminal_t terminal_store;
+
 static size_t terminal_row;
 static size_t terminal_column;
 static uint32_t terminal_fg_color;
 static uint32_t terminal_bg_color;
 static struct limine_framebuffer *terminal_framebuffer;
+static char terminal_text[VGA_WIDTH * VGA_HEIGHT];
+static uint64_t terminal_colors[VGA_WIDTH * VGA_HEIGHT];
 static uint32_t* terminal_buffer = NULL;
 static uint16_t start_x, start_y;
 static uint8_t line_length[VGA_HEIGHT];
@@ -161,25 +165,6 @@ static uint32_t fb_pixel(struct limine_framebuffer *fb, uint8_t red, uint8_t gre
          | fb_channel(green, fb->green_mask_size, fb->green_mask_shift)
          | fb_channel(blue, fb->blue_mask_size, fb->blue_mask_shift);
 }
-
-/*
-void terminal_save(terminal_t *terminal) {
-	memcpy(terminal->data, terminal_buffer, VGA_HEIGHT * VGA_WIDTH * sizeof(uint16_t));
-	memcpy(terminal->line_length, line_length, VGA_HEIGHT);
-	terminal->column = terminal_column;
-	terminal->row = terminal_row;
-	terminal->color = terminal_fg_color;
-}
-
-void terminal_restore(terminal_t *terminal) {
-	memcpy(terminal_buffer, terminal->data, VGA_HEIGHT * VGA_WIDTH * sizeof(uint16_t));
-	memcpy(line_length, terminal->line_length, VGA_HEIGHT);
-	terminal_column = terminal->column;
-	terminal_row = terminal->row;
-	terminal_fg_color = terminal->color;
-	terminal_move_cursor(terminal_column, terminal_row);
-}
-*/
 
 void terminal_move_cursor(uint8_t x, uint8_t y) {
 
@@ -201,6 +186,8 @@ void terminal_putentryat(unsigned char c, size_t x, size_t y) {
 		const size_t index = j * terminal_framebuffer->pitch/4 + 8 + base;
 		terminal_buffer[index] = terminal_bg_color;
 	}
+	terminal_text[y * VGA_WIDTH + x] = c;
+	terminal_colors[y * VGA_WIDTH + x] = (uint64_t)(terminal_fg_color | (((uint64_t)terminal_bg_color) << 32));
 }
 
 void terminal_setcolor(uint8_t fr, uint8_t fg, uint8_t fb, uint8_t br, uint8_t bg, uint8_t bb) {
@@ -228,7 +215,13 @@ void terminal_putchar(char c) {
 	if (!terminal_buffer) {
 		return;
 	}
-	if (c == '\b') {
+	if (c == 'S') {
+		terminal_save(&terminal_store);
+	} else if (c == 'D') {
+		terminal_restore(&terminal_store);
+	} else if (c == 'C') {
+		terminal_clear();
+	} else if (c == '\b') {
 		terminal_backspace();
 		return;
 	}
@@ -292,6 +285,44 @@ void terminal_eval_unicode(uint8_t c) {
 
 void terminal_writestring(const char* data) {
 	terminal_write(data, strlen(data));
+}
+
+void terminal_save(terminal_t *terminal) {
+	memcpy(terminal->text, terminal_text, sizeof(terminal_text));
+	memcpy(terminal->colors, terminal_colors, sizeof(terminal_colors));
+	memcpy(terminal->line_length, line_length, VGA_HEIGHT);
+	terminal->column = terminal_column;
+	terminal->row = terminal_row;
+	terminal->fg_color = terminal_fg_color;
+	terminal->bg_color = terminal_bg_color;
+}
+
+void terminal_restore(terminal_t *terminal) {
+	memcpy(terminal_text, terminal->text, sizeof(terminal_text));
+	memcpy(terminal_colors, terminal->colors, sizeof(terminal_colors));
+	for (size_t i = 0; i < sizeof(terminal_text); i++) {
+		terminal_fg_color = (uint32_t)(terminal_colors[i] & UINT32_MAX);
+		terminal_bg_color = (uint32_t)((terminal_colors[i] >> 32) & UINT32_MAX);
+		terminal_putentryat(terminal_text[i], i % VGA_WIDTH, i / VGA_WIDTH);
+	}
+
+	memcpy(line_length, terminal->line_length, VGA_HEIGHT);
+	terminal_column = terminal->column;
+	terminal_row = terminal->row;
+	terminal_fg_color = terminal->fg_color;
+	terminal_bg_color = terminal->bg_color;
+	terminal_move_cursor(terminal_column, terminal_row);
+}
+
+void terminal_clear() {
+	terminal_row = 0;
+	terminal_column = 0;
+	for (size_t y = 0; y < VGA_HEIGHT; y++) {
+		line_length[y] = 0;
+		for (size_t x = 0; x < VGA_WIDTH; x++) {
+			terminal_putentryat(' ', x, y);
+		}
+	}
 }
 
 void terminal_initialize(unsigned int pixel_x, unsigned int pixel_y, struct limine_framebuffer *fb) {
